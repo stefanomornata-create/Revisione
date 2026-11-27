@@ -180,7 +180,7 @@ const SY=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
 APP.SY=SY;
 let D=null;try{D=JSON.parse(localStorage.getItem(KEY)||"null");}catch(e){}
 if(!D||typeof D!=="object")D={};
-D.v=1;D.ana=D.ana||{};D.s=D.s||{};D.lead=D.lead||{};D.ore=D.ore||{};D.oreX=D.oreX||{};D.trips=D.trips||{};D.notes=D.notes||{};D.pays=D.pays||{};D.tset=D.tset||{};D.scadX=D.scadX||{};D.cal=D.cal||{};
+D.v=1;D.ana=D.ana||{};D.s=D.s||{};D.lead=D.lead||{};D.ore=D.ore||{};D.oreX=D.oreX||{};D.trips=D.trips||{};D.notes=D.notes||{};D.pays=D.pays||{};D.tset=D.tset||{};D.scadX=D.scadX||{};D.cal=D.cal||{};D.todo=D.todo||{};
 APP.data=D;
 APP.empty=()=>!Object.keys(D.ana).length;
 const clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
@@ -229,7 +229,7 @@ function mergeMap(L,R){let ca=false,cb=false;
 function merge(L,R){let ca=false,cb=false;const acc=([a,b])=>{ca=ca||a;cb=cb||b;};
   R=R||{};acc(mergeMap(L.ana,R.ana||{}));acc(mergeMap(L.lead,R.lead||{}));
   acc(mergeMap(L.ore||(L.ore={}),R.ore||{}));acc(mergeMap(L.oreX||(L.oreX={}),R.oreX||{}));
-  ["trips","notes","pays","tset","scadX","cal"].forEach(n=>acc(mergeMap(L[n]||(L[n]={}),R[n]||{})));
+  ["trips","notes","pays","tset","scadX","cal","todo"].forEach(n=>acc(mergeMap(L[n]||(L[n]={}),R[n]||{})));
   const ys=new Set([...Object.keys(L.s),...Object.keys(R.s||{})]);
   ys.forEach(y=>{const ly=L.s[y]||(L.s[y]={}),ry=(R.s||{})[y]||{};
     new Set([...Object.keys(ly),...Object.keys(ry)]).forEach(n=>{acc(mergeMap(ly[n]||(ly[n]={}),ry[n]||{}));});});
@@ -2671,7 +2671,50 @@ APP.sec['bilanci']={render:()=>render()};
 #sec-calendario .ro.lock{color:var(--muted);font-size:12.5px;align-items:center}
 #sec-calendario .dbody .seg{flex-wrap:wrap;height:auto;align-self:flex-start}
 #sec-calendario .dbody .seg button{height:34px}
-@media (max-width:900px){#sec-calendario .kgrid{grid-template-columns:1fr}}
+/* disposizione (27/11/2026): settimana | mese; Google e Outlook + prossimi appuntamenti | scadenze fiscali, riquadri allineati in altezza */
+#sec-calendario .kgrid{grid-template-areas:"a b" "c d";align-items:stretch;row-gap:14px}
+#sec-calendario #kGrid{grid-area:a;display:flex;flex-direction:column;min-width:0}
+#sec-calendario #kGrid>.week,#sec-calendario #kGrid>.month{flex:1}
+#sec-calendario .kmini{grid-area:b}
+#sec-calendario .kmini .cal{flex:1;align-content:space-evenly}
+#sec-calendario .kmain{grid-area:c;display:flex;flex-direction:column;gap:14px;min-width:0}
+#sec-calendario .kmain .knx{flex:1}
+#sec-calendario .kfis{grid-area:d}
+#sec-calendario .knx .nx{grid-template-columns:96px 52px minmax(0,1fr) minmax(0,.7fr) 50px;gap:12px;align-items:baseline;padding:7px 6px;border-top:1px solid var(--line);border-radius:0}
+#sec-calendario .knx .nx:first-child{border-top:0}
+#sec-calendario .knx .nx .d b{font-weight:500;color:var(--fg)}
+#sec-calendario .knx .nx .t{font-family:var(--f-mono);font-size:12px;color:var(--accent)}
+#sec-calendario .knx .nx .l{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sec-calendario .knx .nx .w{display:inline-flex;gap:3px;justify-content:flex-end}
+#sec-calendario .knx .nx .w i{font-style:normal;width:20px;height:20px;border-radius:50%;background:var(--sunk);color:var(--muted);font-size:10.5px;font-weight:700;display:grid;place-items:center}
+@media (max-width:620px){#sec-calendario .knx .nx{grid-template-columns:78px 44px minmax(0,1fr) 46px;gap:8px}#sec-calendario .knx .nx .l{display:none}}
+/* scadenze fiscali (spostate dal cruscotto il 27/11/2026) */
+#sec-calendario .kfis h4 .linkb{text-transform:none;letter-spacing:0;font-size:12px}
+#sec-calendario .fis{display:flex;flex-direction:column}
+#sec-calendario .fr{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px;margin:0 -6px;border-radius:6px;font-size:12.5px}
+#sec-calendario .fr .dt{font-family:var(--f-mono);font-size:12px}
+#sec-calendario .fr .nm{min-width:0;line-height:1.3}
+#sec-calendario .fr .nm small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
+#sec-calendario .fr .w{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
+#sec-calendario .fr.next{background:var(--accent-soft)}
+#sec-calendario .fr.next .nm{font-weight:600}
+#sec-calendario .fr.next .w{color:var(--accent);font-weight:600}
+#sec-calendario .fr.soon .w{color:var(--warn);font-weight:600}
+#sec-calendario .fr.past{color:var(--muted)}
+#sec-calendario .fr.past .w{color:var(--ok)}
+#sec-calendario .fy{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:6px 0 2px;border-top:1px solid var(--line);margin-top:4px}
+#sec-calendario .chipx{font-size:10px;letter-spacing:.04em;text-transform:uppercase;border-radius:4px;padding:0 5px;background:var(--warn-soft);color:var(--warn);margin-left:5px;vertical-align:1px}
+#sec-calendario .na{color:var(--muted);font-size:12.5px}
+#sec-calendario .exfs{grid-template-columns:1fr}
+#sec-calendario .exr{display:grid;grid-template-columns:minmax(0,1fr) auto 34px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+#sec-calendario .exr small{display:block;color:var(--muted);font-size:12px}
+#sec-calendario .exr .dd{font-family:var(--f-mono);font-size:12.5px;white-space:nowrap}
+#sec-calendario .exr .dd s{color:var(--muted);margin-right:6px}
+#sec-calendario .exf2{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px}
+#sec-calendario .xdel{border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer;border-radius:6px;height:30px}
+#sec-calendario .xdel:hover{background:var(--crit-soft);color:var(--crit)}
+@media (max-width:620px){#sec-calendario .exf2{grid-template-columns:1fr}}
+@media (max-width:900px){#sec-calendario .kgrid{grid-template-columns:1fr;grid-template-areas:"a" "c" "b" "d"}}
 @media (max-width:760px){
   #sec-calendario .week{grid-template-columns:1fr}
   #sec-calendario .day{min-height:0;flex-direction:row}
@@ -2693,15 +2736,21 @@ APP.sec['bilanci']={render:()=>render()};
     </div>
   </div>
   <div class="kgrid">
-    <div class="main">
-      <div id="kGrid"></div>
+    <div id="kGrid"></div>
+    <div class="box kmini"><h4><span id="kMT"></span></h4><div class="cal" id="kMini"></div></div>
+    <div class="kmain">
       <div class="box"><h4><span>Google e Outlook</span><span class="n" id="kON"></span></h4><div id="kG"></div><div id="kOut"></div></div>
+      <div class="box knx"><h4><span>Prossimi appuntamenti</span></h4><div id="kNx"></div></div>
     </div>
-    <aside class="side">
-      <div class="box"><h4><span id="kMT"></span></h4><div class="cal" id="kMini"></div></div>
-      <div class="box"><h4><span>Prossimi appuntamenti</span></h4><div id="kNx"></div></div>
-    </aside>
+    <div class="box kfis"><h4><span>Scadenze fiscali</span><button type="button" class="linkb" id="kExOpen">Proroghe</button></h4><div class="fis" id="kFis"></div></div>
   </div>
+</div>
+<div id="kxBox" hidden>
+  <div class="scrim" id="kxScrim"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="kxTitle">
+    <div class="dhead"><div><h2 id="kxTitle">Proroghe</h2></div><button class="close" id="kxClose" aria-label="Chiudi">×</button></div>
+    <div class="dbody" id="kxBody"></div>
+  </aside>
 </div>
 <div id="kDBox" hidden>
   <div class="scrim" id="kDScrim"></div>
@@ -2723,8 +2772,8 @@ const dm=d=>`${pad(d.getDate())}/${pad(d.getMonth()+1)}`;
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const GG=["dom","lun","mar","mer","gio","ven","sab"],MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
 const COLL=["Nicolò","Giada","Andrea"],PRE=[[0,"Nessuno"],[15,"15 min"],[60,"1 ora"],[1440,"1 giorno"]],PRE0=15;
-const SCSEC=[["dichiarativi","Dichiarativi"],["inventari","Inventari"],["controlli","Controlli contabili"],["circolarizzazioni","Circolarizzazioni"],["general","General"],["audit","Audit"]];
-const SYM={d:"□",s:"○",r:"◆",o:"◷"};
+const SCSEC=[["dichiarativi","Dichiarativi"],["inventari","Inventari"],["controlli","Controlli contabili"],["circolarizzazioni","Circolarizzazioni"],["general","General"],["audit","Audit"],["attivita","Attività"]];
+const SYM={d:"□",s:"○",r:"◆",o:"◷",t:"○"};
 const X=APP.SY,INVP="inv"+X.toString(16);
 const addD=(d,n)=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()+n);return x;};
 const mon=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate());x.setDate(x.getDate()-((x.getDay()+6)%7));return x;};
@@ -2766,7 +2815,8 @@ function scad(){if(SCC)return SCC;const L=[],ev=live();
   SCSEC.forEach(([s,l])=>{const S=APP.sec[s];if(!S||!S.agenda)return;
     try{S.render();S.agenda().T.forEach(t=>{if(!(t.d instanceof Date)||isNaN(t.d))return;const d=iso(t.d);
       if(s==="inventari"&&ev.some(e=>e.src==="inv:"+t.sigla&&e.d===d))return;
-      L.push({d,s,l,id:t.id,sym:SYM[t.sym]||"·",txt:t.txt,sigla:t.sigla||"",cls:t.fut?"":t.cls||""});});}catch(e){}});
+      const td=s==="attivita";// le attività aprono il cruscotto
+      L.push({d,s:td?"cruscotto":s,l,id:t.id,sym:SYM[t.sym]||"·",txt:(td?"Attività: ":"")+t.txt,sigla:t.sigla||"",cls:t.fut?"":t.cls||""});});}catch(e){}});
   for(let y=X-1;y<=X+1;y++)SCAD.stagione(y,APP.ana).forEach(f=>L.push({d:iso(f.d),s:"",l:"Scadenze fiscali",sym:"■",txt:f.nome,sigla:"",fis:1}));
   return SCC=L;}
 const scOf=s=>scad().filter(x=>x.d===s);
@@ -2806,8 +2856,46 @@ function drawSide(){const y=cur.getFullYear(),m=cur.getMonth(),w=iso(mon(cur)),t
     h+=`<button type="button" class="${d.getMonth()!==m?"out ":""}${view==="w"&&iso(mon(d))===w?"wk ":""}${s===t?"today":""}" data-day="${s}">${d.getDate()}<span>${dots}</span></button>`;}
   $("kMini").innerHTML=h;
   const nx=(EVC||(EVC=live())).filter(e=>e.d>=t).sort((a,b)=>a.d.localeCompare(b.d)||(a.ini||"").localeCompare(b.ini||"")).slice(0,5);
-  $("kNx").innerHTML=nx.map(e=>{const d=pd(e.d),a=cli(e.c);return `<button type="button" class="nx" data-ev="${e.id}"><span class="d">${e.d===t?"oggi":GG[d.getDay()]+" "+dm(d)}<br>${e.all?"giornata":e.ini}</span><span class="x">${esc(ttl(e))}<br><small>${esc(a?a.nome:e.luogo||"")}</small></span></button>`;}).join("")||'<span class="none">Nessun appuntamento in programma.</span>';
+  $("kNx").innerHTML=nx.map(e=>{const d=pd(e.d),a=cli(e.c);return `<button type="button" class="nx" data-ev="${e.id}"><span class="d">${e.d===t?"<b>oggi</b>":GG[d.getDay()]+" <b>"+dm(d)+"</b>"}</span><span class="t">${e.all?"giorno":esc(e.ini)}</span>
+    <span class="x">${esc(e.tit)}${a?` <small>· ${esc(a.sigla?a.sigla+" · ":"")}${esc(a.nome)}</small>`:""}</span><span class="l">${esc(e.luogo||"")}</span><span class="w">${(e.con||[]).map(p=>`<i title="${esc(p)}">${esc(p[0])}</i>`).join("")}</span></button>`;}).join("")||'<span class="none">Nessun appuntamento in programma.</span>';
+  $("kFis").innerHTML=fiscali();const np=SCAD.proroghe().length;$("kExOpen").textContent=np?`Proroghe (${np})`:"Proroghe";
   drawOut();}
+
+// ---- scadenze fiscali della stagione e proroghe (spostate dal cruscotto il 27/11/2026) ----
+const X0=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;let fPast=false;
+const t0f=new Date(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate());
+const ggf=x=>Math.round((new Date(x.getFullYear(),x.getMonth(),x.getDate())-t0f)/DAY);
+function fiscali(){
+  const L=SCAD.stagione(X0,APP.ana),nx=L.find(s=>s.d>=t0f),nxt=nx?+nx.d:null,y0=t0f.getFullYear();let yr=y0;
+  const corto=x=>String(x).replace(/trimestre/,"trim.").replace(/^esercizi al/,"es. al");
+  const fr=s=>{const n=ggf(s.d),past=n<0,y=s.d.getFullYear(),hy=!past&&y!==yr;if(!past)yr=y;
+    const tit=s.pro?`prorogata dal ${SCAD.dd(s.ord)}`:+s.ord!==+s.raw?`slitta dal ${SCAD.dd(s.raw)}`:"";
+    return `${hy?`<div class="fy">${y}</div>`:""}<div class="fr ${past?"past":+s.d===nxt?"next":n<=30?"soon":""}"${tit?` title="${tit}"`:""}><span class="dt">${dm(s.d)}</span>
+      <span class="nm">${esc(corto(s.nome))}${s.pro?`<span class="chipx">prorogata</span>`:""}<small>${esc(corto(s.sub))}${s.pro&&s.nota?" · "+esc(s.nota):""}</small></span>
+      <span class="w">${past?"✓":n===0?"oggi":`${n} gg`}</span></div>`;};
+  const P=L.filter(s=>ggf(s.d)<0),F=L.filter(s=>ggf(s.d)>=0);
+  return (fPast?P.map(fr).join(""):"")+F.map(fr).join("")+(F.length||P.length?"":`<span class="none">Nessuna scadenza.</span>`)
+    +(P.length?`<button type="button" class="linkb" id="kPast" style="align-self:flex-start;margin-top:6px">${fPast?"Nascondi scadute":`Mostra scadute (${P.length})`}</button>`:"");}
+function exRender(){const L=SCAD.stagione(X0,APP.ana),P=SCAD.proroghe();
+  $("kxBody").innerHTML=`<span class="na">Le scadenze si calcolano da sole ogni anno e slittano al primo giorno lavorativo. Qui inserisci solo le proroghe: la nuova data vale in tutto il gestionale (cruscotto, Calendario, Dichiarativi, Controlli contabili).</span>
+  <fieldset class="exfs"><legend>Proroghe inserite</legend>${P.length?P.map(s=>`<div class="exr"><span class="t"><b>${esc(s.nome)}</b> <span class="na">${esc(s.sub)}</span>${s.nota?`<small>${esc(s.nota)}</small>`:""}</span>
+      <span class="dd"><s>${SCAD.dd(s.ord)}</s>${SCAD.dd(s.d)}</span><button type="button" class="xdel" data-exdel="${s.k}" aria-label="Elimina proroga">×</button></div>`).join(""):`<span class="na">Nessuna proroga.</span>`}</fieldset>
+  <fieldset class="exfs"><legend>Nuova proroga</legend>
+    <label class="f"><span>Adempimento</span><select id="exK">${L.filter(s=>!s.pro).map(s=>`<option value="${s.k}">${esc(s.nome)} · ${esc(s.sub)}</option>`).join("")}</select></label>
+    <span class="na" id="exOrd"></span>
+    <div class="exf2"><label class="f"><span>Nuova scadenza</span><input type="date" id="exD"></label><label class="f"><span>Nota (facoltativa)</span><input id="exN" placeholder="es. DPCM del …"></label></div>
+    <button type="button" class="btn" id="exAdd" style="align-self:flex-start">Aggiungi proroga</button></fieldset>`;
+  exOrd();}
+function exOrd(){const k=($("exK")||{}).value,i=k&&SCAD.info(k);$("exOrd").textContent=i?`Scadenza ordinaria: ${SCAD.dd(i.ord)}`:"";}
+const exClose=()=>{$("kxBox").hidden=true;};
+$("kxClose").onclick=exClose;$("kxScrim").onclick=exClose;
+document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!$("kxBox").hidden)exClose();});
+$("kxBody").addEventListener("change",e=>{if(e.target.id==="exK")exOrd();});
+$("kxBody").addEventListener("click",e=>{const d=e.target.closest("[data-exdel]");
+  if(d){SCAD.proroga(d.dataset.exdel,"","");exRender();SCC=null;draw();return;}
+  if(e.target.id==="exAdd"){const k=$("exK").value,v=$("exD").value;if(!k)return;
+    if(!v||+v.slice(0,4)<1900){$("exOrd").textContent="Scegli la nuova data";return;}
+    SCAD.proroga(k,v,$("exN").value.trim());exRender();SCC=null;draw();}});
 function drawOut(){const t=iso(TODAY);
   const O=(EVC||(EVC=live())).filter(e=>e.d>=t&&ost(e)!=="ok").sort((a,b)=>a.d.localeCompare(b.d)||(a.ini||"").localeCompare(b.ini||""));
   const X2=Object.keys(D.cal).filter(k=>{const r=D.cal[k];return r&&r.del&&r.ov&&!r.ocx&&r.d>=t;}).map(k=>Object.assign({id:k},D.cal[k]));
@@ -2937,7 +3025,9 @@ $("kDClose").onclick=closeEv;$("kDScrim").onclick=closeEv;
 document.addEventListener("keydown",ev=>{if(ev.key==="Escape"&&!$("kDBox").hidden)closeEv();});
 
 // ---- comandi della sezione ----
-root.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||b.closest("#kDBox"))return;
+root.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||b.closest("#kDBox")||b.closest("#kxBox"))return;
+  if(b.id==="kPast"){fPast=!fPast;drawSide();return;}
+  if(b.id==="kExOpen"){exRender();$("kxBox").hidden=false;return;}
   if(b.dataset.view){view=b.dataset.view;saveUi();draw();}
   else if(b.id==="kPrev"||b.id==="kNext"){const k=b.id==="kPrev"?-1:1;cur=view==="w"?addD(cur,k*7):new Date(cur.getFullYear(),cur.getMonth()+k,1);draw();}
   else if(b.id==="kToday"){cur=new Date(TODAY);draw();}
@@ -3607,33 +3697,67 @@ APP.sec.ore={render:()=>render(),agenda,focus:id=>{if(/^\d{4}-\d\d-\d\d$/.test(i
 #sec-cruscotto .fy{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:6px 0 2px;border-top:1px solid var(--line);margin-top:4px}
 @media (max-width:620px){#sec-cruscotto .sct{grid-template-columns:auto minmax(0,1fr) auto}#sec-cruscotto .sct .r>span.mcol{display:none}#sec-cruscotto .exf2{grid-template-columns:1fr}}
 @media (max-width:860px){#sec-cruscotto .agenda{grid-template-columns:1fr}}
+/* attività inserite a mano (27/11/2026) */
+#sec-cruscotto .item.td{background:color-mix(in srgb,var(--surface) 70%,var(--warn-soft))}
+#sec-cruscotto .item.td:hover{background:var(--sunk)}
+#sec-cruscotto .ck{width:18px;height:18px;border-radius:50%;border:2px solid var(--accent);justify-self:center;cursor:pointer}
+#sec-cruscotto .ck:hover{background:var(--accent-soft)}
+#sec-cruscotto .item.gone{opacity:.35;text-decoration:line-through}
+#sec-cruscotto .dn{display:grid;grid-template-columns:44px minmax(0,1fr) 22px;gap:8px;align-items:baseline;padding:5px 0;font-size:12.5px;border-top:1px solid var(--line)}
+#sec-cruscotto .dn:first-child{border-top:0}
+#sec-cruscotto .dn .dt{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+#sec-cruscotto .dn .nm{line-height:1.3;min-width:0}
+#sec-cruscotto .dn .nm small{display:block;color:var(--muted);font-size:11.5px}
+#sec-cruscotto .dn .ok{color:var(--ok);text-align:center}
+#sec-cruscotto .dn .ini{align-self:center}
+#sec-cruscotto .dnflt{display:flex;gap:8px;flex-wrap:wrap}
+#sec-cruscotto .dnflt input{flex:1 1 180px}
+#sec-cruscotto .mh{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:10px 0 0}
+#sec-cruscotto #dnList .dn{padding:8px 0;font-size:13px}
+#sec-cruscotto #dnList .dn .nm small{font-size:12px}
+#sec-cruscotto .acts{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+#sec-cruscotto .btn.danger{border-color:var(--crit);color:var(--crit);background:transparent}
+#sec-cruscotto .dbody .seg{flex-wrap:wrap;height:auto;align-self:flex-start}
+#sec-cruscotto .dbody .seg button{height:34px}
+#sec-cruscotto .dbody .seg button+button{border-left:1px solid var(--line)}
+.tdtoast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:13.5px;z-index:40;display:flex;gap:16px;align-items:center;box-shadow:var(--shadow)}
+.tdtoast[hidden]{display:none}
+.tdtoast button{border:0;background:none;color:var(--accent-soft);font:inherit;font-weight:700;cursor:pointer;padding:0}
 @media (max-width:520px){#sec-cruscotto .item{grid-template-columns:4px 58px 14px minmax(0,1fr);gap:8px}#sec-cruscotto .item .r{grid-column:4}}
 </style>
 <section id="sec-cruscotto" class="sec" hidden>
 <div class="wrap">
-  <div class="top"><h1>Cruscotto</h1></div>
+  <div class="top"><h1>Cruscotto</h1><button type="button" class="btn" id="tdAdd">+ Attività</button></div>
   <div class="cfilt" id="cFilt"></div>
   <div class="agenda">
     <div class="list" id="cList"></div>
     <aside class="side">
       <div class="box"><h4>Avanzamento</h4><div id="cProg"></div></div>
       <div class="box"><h4>Collaboratori</h4><div id="cWho"></div></div>
-      <div class="box"><div class="fhead"><h4>Scadenze fiscali</h4><button type="button" class="linkb" id="exOpen">Proroghe</button></div><div class="fis" id="cFis"></div></div>
+      <div class="box"><h4>Attività concluse</h4><div id="cDone"></div></div>
     </aside>
   </div>
 </div>
-<div id="exBox" hidden>
-  <div class="scrim" id="exScrim"></div>
-  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="exTitle">
-    <div class="dhead"><div><h2 id="exTitle">Proroghe</h2></div><button class="close" id="exClose" aria-label="Chiudi">×</button></div>
-    <div class="dbody" id="exBody"></div>
+<div id="tdBox" hidden>
+  <div class="scrim" id="tdScrim"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="tdTitle">
+    <div class="dhead"><div><h2 id="tdTitle">Nuova attività</h2></div><button class="close" id="tdClose" aria-label="Chiudi">×</button></div>
+    <div class="dbody" id="tdBody"></div>
   </aside>
 </div>
+<div id="dnBox" hidden>
+  <div class="scrim" id="dnScrim"></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dnTitle">
+    <div class="dhead"><div><h2 id="dnTitle">Attività concluse</h2></div><button class="close" id="dnClose" aria-label="Chiudi">×</button></div>
+    <div class="dbody"><div class="dnflt"><input type="search" id="dnQ" placeholder="Cerca attività o cliente"><select id="dnW"><option value="*">Tutti</option><option value="">Stefano</option><option>Nicolò</option><option>Giada</option><option>Andrea</option></select></div><div id="dnList"></div></div>
+  </aside>
+</div>
+<div class="tdtoast" id="tdToast" hidden><span id="tdMsg"></span><button type="button" id="tdUndo">Annulla</button></div>
 </section>
 <script>(function(root){
-const SECS=[["dichiarativi","Dichiarativi"],["inventari","Inventari"],["controlli","Controlli contabili"],["circolarizzazioni","Circolarizzazioni"],["general","General"],["audit","Audit"],["calendario","Calendario"],["ore","Ore"]];
+const SECS=[["dichiarativi","Dichiarativi"],["inventari","Inventari"],["controlli","Controlli contabili"],["circolarizzazioni","Circolarizzazioni"],["general","General"],["audit","Audit"],["calendario","Calendario"],["ore","Ore"],["attivita","Attività"]];
 const PERSONE=["Nicolò","Giada","Andrea"],SYM={d:"□",s:"○",r:"◆",o:"◷",a:"▸"},SYMT={d:"data",s:"spunta",r:"sollecito",o:"ore",a:"appuntamento"};
-const DAY=864e5,SETT=7,VICINI=3,PROSSIME=10;let more=false,fPast=false;const gOpen=new Set();
+const DAY=864e5,SETT=7,VICINI=3,PROSSIME=10;let more=false;const gOpen=new Set();
 const pad=n=>String(n).padStart(2,"0");
 const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const t0=new Date(TODAY.getFullYear(),TODAY.getMonth(),TODAY.getDate());
@@ -3653,7 +3777,7 @@ function collect(){
   return {T,P};
 }
 function when(t){
-  if(!t.d)return `<span class="d">—<small>ora</small></span>`;
+  if(!t.d)return `<span class="d">—<small>${t.s==="attivita"?"":"ora"}</small></span>`;
   const n=gg(t.d);let r;
   if(t.fut)r=t.n===0?"oggi":t.n===1?"domani":`tra ${t.n} gg`;
   else r=n<0?`da ${-n} gg`:n===0?"oggi":`entro ${n} gg`;
@@ -3674,13 +3798,13 @@ function render(){
   const mine=t=>!sec||t.s===sec;
   const sub=cur.filter(t=>t.cls==="crit"&&mine(t)).sort(ord),dafare=cur.filter(t=>t.cls!=="crit"&&mine(t)).sort(ord);
   const wk=fut.filter(t=>week(t)&&mine(t)),oltre=fut.filter(t=>!week(t)&&mine(t));
-  const row=t=>`<button type="button" class="item go ${t.fut?"":t.cls}${t.s==="calendario"?" ap":""}" data-s="${t.s}" data-id="${t.id}"><span class="bar"></span>${when(t)}
-    <span class="sym" title="${SYMT[t.sym]||""}">${SYM[t.sym]||""}</span>
+  const row=t=>`<button type="button" class="item go ${t.fut?"":t.cls}${t.s==="calendario"?" ap":""}${t.s==="attivita"?" td":""}" data-s="${t.s}" data-id="${t.id}"><span class="bar"></span>${when(t)}
+    ${t.s==="attivita"?`<span class="ck" data-ck="${esc(t.id)}" role="checkbox" aria-checked="false" aria-label="Segna come fatta" title="Segna come fatta"></span>`:`<span class="sym" title="${SYMT[t.sym]||""}">${SYM[t.sym]||""}</span>`}
     <span class="what"><b>${esc(t.txt)}</b><span>${t.sigla?`<span class="sigla">${esc(t.sigla)}</span> `:""}${esc(t.nome)}</span></span>
     <span class="r">${sec?"":`<span class="secchip">${name(t.s)}</span>`}${t.who?`<span class="ini" title="${esc(t.who)}">${esc(t.who[0])}</span>`:""}</span></button>`;
   // avvisi dello stesso tipo (stessa sezione e testo) riuniti in una riga apribile, alla data più vecchia
   const rows=(arr,lst)=>{const G={},out=[];
-    arr.forEach(t=>{if(t.s==="calendario"){out.push(t);return;}const k=lst+"|"+t.s+"|"+t.txt+"|"+(t.fut?"f":t.cls);
+    arr.forEach(t=>{if(t.s==="calendario"||t.s==="attivita"){out.push(t);return;}const k=lst+"|"+t.s+"|"+t.txt+"|"+(t.fut?"f":t.cls);
       if(!G[k]){G[k]=[];out.push({k,L:G[k]});}G[k].push(t);});
     return out.map(x=>{if(!x.L)return row(x);if(x.L.length===1)return row(x.L[0]);
       const L=x.L,f=L[0],op=gOpen.has(x.k),hasS=L.some(t=>t.sigla),ws=[...new Set(L.map(t=>t.who))],who=ws.length===1?ws[0]:"";
@@ -3700,8 +3824,7 @@ function render(){
     h+=grp("",more?"Questa settimana":"Prossimi 3 giorni",more?wk:nr,`<em>fino al ${dm(more?fine:fine3)}</em>`,foot);}
   else{h+=`<div class="empty">Nessuna scadenza fino al ${dm(fine)}.</div>`;h+=grp("","Prossime scadenze",oltre.slice(0,PROSSIME));}
   root.querySelector("#cList").innerHTML=h;
-  root.querySelector("#cFis").innerHTML=fiscali();
-  const np=SCAD.proroghe().length;root.querySelector("#exOpen").textContent=np?`Proroghe (${np})`:"Proroghe";
+  doneBox();
 
   root.querySelector("#cProg").innerHTML=SECS.filter(([s])=>P[s]).map(([s,l])=>{const [d,tot]=P[s],cr=T.filter(t=>t.s===s&&!t.fut&&t.cls==="crit").length;
     return `<button type="button" class="prow" data-f="${s}" aria-pressed="${sec===s}"><span class="t">${l}</span><span class="c">${cr?`<b>${cr} subito</b> · `:""}${d}/${tot}</span>
@@ -3710,61 +3833,92 @@ function render(){
   const rk=t=>t.fut?2:t.cls==="crit"?0:1;
   root.querySelector("#cWho").innerHTML=PERSONE.map(p=>{
     const J=T.filter(t=>t.who===p&&mine(t)&&(!t.fut||week(t))).sort((a,b)=>rk(a)-rk(b)||ord(a,b));
-    return `<div class="person"><div class="ph"><b>${p}</b><span>${J.length}</span></div>${J.length?J.map(j=>`<button type="button" class="job go ${j.fut?"":j.cls}" data-s="${j.s}" data-id="${j.id}" title="${esc(name(j.s)+" · "+j.txt)}"><span class="dot"></span><span class="sigla">${esc(j.sigla)}</span><span class="f">${sec?"":name(j.s)+" "}<small>${esc(j.txt)}</small></span><span class="a">${j.d?dm(j.d):""}</span></button>`).join(""):`<span class="none">Nessuna attività aperta</span>`}</div>`;}).join("");
+    return `<div class="person"><div class="ph"><b>${p}</b><span>${J.length}</span></div>${J.length?J.map(j=>`<button type="button" class="job go ${j.fut?"":j.cls}" data-s="${j.s}" data-id="${j.id}" title="${esc(name(j.s)+" · "+j.txt)}"><span class="dot"></span>${j.sigla?`<span class="sigla">${esc(j.sigla)}</span>`:"<span></span>"}<span class="f">${sec?"":name(j.s)+" "}<small>${esc(j.txt)}</small></span><span class="a">${j.d?dm(j.d):""}</span></button>`).join(""):`<span class="none">Nessuna attività aperta</span>`}</div>`;}).join("");
+  if(pend){const k=pend;pend=null;if(TD()[k])tdOpen(k);}
 }
 
 root.addEventListener("click",e=>{
+  if(e.target.closest("#tdBox")||e.target.closest("#dnBox")||e.target.closest("#tdToast"))return;
+  const ck=e.target.closest("[data-ck]");if(ck){fatta(ck.dataset.ck,ck.closest(".item"));return;}
+  if(e.target.closest("#tdAdd")){tdOpen("");return;}
+  if(e.target.closest("#dnMore")){dnOpen();return;}
   if(e.target.closest("#cMore")){more=!more;render();return;}
   const tg=e.target.closest(".gtog");if(tg){const k=tg.dataset.g;gOpen.has(k)?gOpen.delete(k):gOpen.add(k);render();return;}
-  if(e.target.closest("#cPast")){fPast=!fPast;render();return;}
-  if(e.target.closest("#exOpen")){exRender();root.querySelector("#exBox").hidden=false;return;}
   const f=e.target.closest("[data-f]");
   if(f){sec=f.classList.contains("prow")&&sec===f.dataset.f?"":f.dataset.f;try{localStorage.setItem("revisione_crus_sec",sec);}catch(x){}render();return;}
-  const g=e.target.closest(".go");if(g)APP.goto(g.dataset.s,g.dataset.id);
+  const g=e.target.closest(".go");if(g){if(g.dataset.s==="attivita")tdOpen(g.dataset.id);else APP.goto(g.dataset.s,g.dataset.id);}
 });
 
 
-// ---- scadenze fiscali della stagione, sotto l'elenco delle azioni ----
-const X0=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
-const d8=d=>{const s=SCAD.dd(d);return s.slice(0,6)+s.slice(8);};
-const MESIC=["Gen","Feb","Mar","Apr","Mag","Giu","Lug","Ago","Set","Ott","Nov","Dic"];
-function fiscali(){
-  const L=SCAD.stagione(X0,APP.ana),nx=L.find(s=>s.d>=t0),nxt=nx?+nx.d:null,y0=t0.getFullYear();let yr=y0;
-  const corto=x=>String(x).replace(/trimestre/,"trim.").replace(/^esercizi al/,"es. al");
-  const fr=s=>{const n=gg(s.d),past=n<0,y=s.d.getFullYear(),hy=!past&&y!==yr;if(!past)yr=y;
-    const tit=s.pro?`prorogata dal ${SCAD.dd(s.ord)}`:+s.ord!==+s.raw?`slitta dal ${SCAD.dd(s.raw)}`:"";
-    return `${hy?`<div class="fy">${y}</div>`:""}<div class="fr ${past?"past":+s.d===nxt?"next":n<=30?"soon":""}"${tit?` title="${tit}"`:""}><span class="dt">${dm(s.d)}</span>
-      <span class="nm">${esc(corto(s.nome))}${s.pro?`<span class="chipx">prorogata</span>`:""}<small>${esc(corto(s.sub))}${s.pro&&s.nota?" · "+esc(s.nota):""}</small></span>
-      <span class="w">${past?"✓":n===0?"oggi":`${n} gg`}</span></div>`;};
-  const P=L.filter(s=>gg(s.d)<0),F=L.filter(s=>gg(s.d)>=0);
-  return (fPast?P.map(fr).join(""):"")+F.map(fr).join("")+(F.length||P.length?"":`<span class="none">Nessuna scadenza.</span>`)
-    +(P.length?`<button type="button" class="linkb" id="cPast" style="align-self:flex-start;margin-top:6px">${fPast?"Nascondi scadute":`Mostra scadute (${P.length})`}</button>`:"");}
-// ---- pannello proroghe ----
-function exRender(){const L=SCAD.stagione(X0,APP.ana),P=SCAD.proroghe();
-  root.querySelector("#exBody").innerHTML=`<span class="na">Le scadenze si calcolano da sole ogni anno e slittano al primo giorno lavorativo. Qui inserisci solo le proroghe: la nuova data vale in tutto il gestionale (cruscotto, Dichiarativi, Controlli contabili).</span>
-  <fieldset class="exfs"><legend>Proroghe inserite</legend>${P.length?P.map(s=>`<div class="exr"><span class="t"><b>${esc(s.nome)}</b> <span class="na">${esc(s.sub)}</span>${s.nota?`<small>${esc(s.nota)}</small>`:""}</span>
-      <span class="dd"><s>${SCAD.dd(s.ord)}</s>${SCAD.dd(s.d)}</span><button type="button" class="x" data-exdel="${s.k}" aria-label="Elimina proroga">×</button></div>`).join(""):`<span class="na">Nessuna proroga.</span>`}</fieldset>
-  <fieldset class="exfs"><legend>Nuova proroga</legend>
-    <label class="f"><span>Adempimento</span><select id="exK">${L.filter(s=>!s.pro).map(s=>`<option value="${s.k}">${esc(s.nome)} · ${esc(s.sub)}</option>`).join("")}</select></label>
-    <span class="na" id="exOrd"></span>
-    <div class="exf2"><label class="f"><span>Nuova scadenza</span><input type="date" id="exD"></label><label class="f"><span>Nota (facoltativa)</span><input id="exN" placeholder="es. DPCM del …"></label></div>
-    <button type="button" class="btn" id="exAdd" style="align-self:flex-start">Aggiungi proroga</button></fieldset>`;
-  exOrd();}
-function exOrd(){const k=(root.querySelector("#exK")||{}).value,i=k&&SCAD.info(k);root.querySelector("#exOrd").textContent=i?`Scadenza ordinaria: ${SCAD.dd(i.ord)}`:"";}
-const exClose=()=>{root.querySelector("#exBox").hidden=true;};
-root.querySelector("#exClose").onclick=exClose;root.querySelector("#exScrim").onclick=exClose;
-root.querySelector("#exBody").addEventListener("change",e=>{if(e.target.id==="exK")exOrd();});
-root.querySelector("#exBody").addEventListener("click",e=>{const d=e.target.closest("[data-exdel]");
-  if(d){SCAD.proroga(d.dataset.exdel,"","");exRender();render();return;}
-  if(e.target.id==="exAdd"){const k=root.querySelector("#exK").value,v=root.querySelector("#exD").value;if(!k)return;
-    if(!v||+v.slice(0,4)<1900){root.querySelector("#exOrd").textContent="Scegli la nuova data";return;}
-    SCAD.proroga(k,v,root.querySelector("#exN").value.trim());exRender();render();}});
-APP.sec.cruscotto={render:()=>render()};
+// ---- attività inserite a mano (27/11/2026) ----
+// APP.data.todo[id] = {tit, d (aaaa-mm-gg o ""), c (uid anagrafica), who ("" = Stefano), urg, note, done (data in cui è fatta), del}
+// scaduta o urgente = Subito; oggi o senza data = Da fare; futura = prossimi giorni. Restano nei dati anche fatte o eliminate.
+const $r=id=>root.querySelector("#"+id);
+const TD=()=>APP.data.todo||(APP.data.todo={});
+const PERS=[["","Stefano"],["Nicolò","Nicolò"],["Giada","Giada"],["Andrea","Andrea"]];
+const MESI=["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
+const cliA=uid=>uid?APP.ana.find(a=>a.uid===uid):null;
+const pdi=s=>{const [y,m,g]=s.split("-").map(Number);return new Date(y,m-1,g);};
+const isoD=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+let pend=null,ed=null,undoFn=null,toT=null;
+function setT(id,o){const r=TD()[id]||(TD()[id]={_f:{}});const now=Date.now();r._f=r._f||{};for(const f in o){r[f]=o[f];r._f[f]=now;}APP.changed();return r;}
+const ok=r=>r&&r.tit&&!r.del;
+function tdAgenda(){const T=Object.keys(TD()).filter(k=>ok(TD()[k])&&!TD()[k].done).map(k=>{const r=TD()[k],a=cliA(r.c),d=r.d?pdi(r.d):null,n=d?gg(d):0;
+    const cls=r.urg||n<0?"crit":n===0||!d?"warn":"";
+    return {id:k,sigla:a?a.sigla||"":"",nome:a?a.nome||"":"",txt:r.tit,cls,d,sym:"t",who:r.who||"",fut:!cls};});
+  return {T,prog:null};}
+APP.sec.attivita={render:()=>{},agenda:tdAgenda};
+function tdToast(m,fn){$r("tdMsg").textContent=m;undoFn=fn;$r("tdUndo").hidden=!fn;$r("tdToast").hidden=false;clearTimeout(toT);toT=setTimeout(()=>{$r("tdToast").hidden=true;undoFn=null;},5000);}
+$r("tdUndo").onclick=()=>{const f=undoFn;undoFn=null;$r("tdToast").hidden=true;if(f)f();};
+function fatta(id,el){if(!TD()[id])return;if(el)el.classList.add("gone");
+  setTimeout(()=>{setT(id,{done:isoD(TODAY)});render();tdToast("Attività fatta",()=>{setT(id,{done:""});render();});},300);}
+// pannello dell'attività
+function tdOpen(id){const r=id?TD()[id]:null;if(id&&!r)return;
+  ed=Object.assign({id},r?{tit:r.tit||"",d:r.d||"",c:r.c||"",who:r.who||"",urg:r.urg?1:0,note:r.note||""}:{tit:"",d:"",c:"",who:"",urg:0,note:""});
+  tdDraw();$r("tdBox").hidden=false;if(!id)setTimeout(()=>{const i=$r("tdTit");if(i)i.focus();},50);}
+function tdDraw(){const e=ed;
+  const cl=APP.ana.filter(a=>a.uid&&(a.attivo!==false||a.uid===e.c)).sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","it"));
+  $r("tdTitle").textContent=e.id?"Attività":"Nuova attività";
+  $r("tdBody").innerHTML=`<fieldset><legend>Attività</legend>
+    <label class="f full"><span>Cosa fare</span><input id="tdTit" value="${esc(e.tit)}" placeholder="Es. Chiamare per il bilancio di verifica"></label>
+    <label class="f"><span>Entro il</span><input type="date" id="tdD" value="${esc(e.d)}"></label>
+    <div class="f" style="justify-content:flex-end"><label class="chk"><input type="checkbox" id="tdU" ${e.urg?"checked":""}> Urgente</label></div>
+    <label class="f full"><span>Cliente</span><select id="tdC"><option value="">Nessuno</option>${cl.map(a=>`<option value="${esc(a.uid)}" ${a.uid===e.c?"selected":""}>${esc((a.sigla?a.sigla+" · ":"")+a.nome)}</option>`).join("")}</select></label>
+    <div class="f full"><span>Chi</span><div class="seg" id="tdW">${PERS.map(([v,l])=>`<button type="button" data-w="${v}" aria-pressed="${e.who===v}">${l}</button>`).join("")}</div></div>
+    <label class="f full"><span>Note</span><textarea id="tdN" rows="3">${esc(e.note)}</textarea></label>
+  </fieldset>
+  <div class="acts">${e.id?`<button type="button" class="btn danger" id="tdDel">Elimina</button>`:"<span></span>"}<button type="button" class="btn" id="tdSave">${e.id?"Salva":"Aggiungi"}</button></div>`;}
+function tdRead(){const v=id=>$r(id).value;ed.tit=v("tdTit").trim();const d=v("tdD");ed.d=d&&+d.slice(0,4)>=1900?d:"";ed.c=v("tdC");ed.urg=$r("tdU").checked?1:0;ed.note=v("tdN");}
+const tdClose=()=>{$r("tdBox").hidden=true;ed=null;};
+$r("tdClose").onclick=tdClose;$r("tdScrim").onclick=tdClose;
+$r("tdBody").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b||!ed)return;
+  if(b.dataset.w!==undefined){tdRead();ed.who=b.dataset.w;tdDraw();}
+  else if(b.id==="tdSave"){tdRead();if(!ed.tit){const i=$r("tdTit");i.placeholder="Scrivi cosa fare";i.focus();return;}
+    const id=ed.id||Date.now().toString(32)+Math.floor(Math.random()*1048576).toString(32).padStart(4,"0"),nuova=!ed.id;
+    setT(id,Object.assign({tit:ed.tit,d:ed.d,c:ed.c,who:ed.who,urg:ed.urg,note:ed.note},nuova?{done:"",del:0}:{}));tdClose();render();tdToast(nuova?"Attività aggiunta":"Attività salvata");}
+  else if(b.id==="tdDel"){const id=ed.id;setT(id,{del:1});tdClose();render();tdToast("Attività eliminata",()=>{setT(id,{del:0});render();});}});
+// attività concluse: ultime 5 nel riquadro, elenco completo nel pannello (solo consultazione)
+const fatte=()=>Object.keys(TD()).filter(k=>ok(TD()[k])&&TD()[k].done).map(k=>Object.assign({id:k},TD()[k]))
+  .sort((a,b)=>b.done.localeCompare(a.done)||(((b._f||{}).done||0)-((a._f||{}).done||0)));
+const dnRow=(r,nt)=>{const a=cliA(r.c);return `<div class="dn"><span class="dt">${dm(pdi(r.done))}</span><span class="nm">${esc(r.tit)}${a?`<small>${esc((a.sigla?a.sigla+" · ":"")+(a.nome||""))}</small>`:""}${nt&&r.note?`<small>${esc(r.note)}</small>`:""}</span>${r.who?`<span class="ini" title="${esc(r.who)}">${esc(r.who[0])}</span>`:'<span class="ok">✓</span>'}</div>`;};
+function doneBox(){const L=fatte();
+  $r("cDone").innerHTML=L.length?L.slice(0,5).map(r=>dnRow(r,false)).join("")+`<button type="button" class="linkb" id="dnMore" style="align-self:flex-start;margin-top:6px">Mostra altro</button>`:`<span class="none">Nessuna attività conclusa.</span>`;}
+function dnOpen(){$r("dnQ").value="";$r("dnW").value="*";dnList();$r("dnBox").hidden=false;}
+function dnList(){const q=$r("dnQ").value.trim().toLowerCase(),w=$r("dnW").value;let mm="",h="";
+  fatte().forEach(r=>{if(w!=="*"&&(r.who||"")!==w)return;const a=cliA(r.c);
+    if(q&&!(r.tit+" "+(r.note||"")+" "+(a?(a.sigla||"")+" "+(a.nome||""):"")).toLowerCase().includes(q))return;
+    const d=pdi(r.done),k=MESI[d.getMonth()]+" "+d.getFullYear();if(k!==mm){mm=k;h+=`<div class="mh">${k}</div>`;}h+=dnRow(r,true);});
+  $r("dnList").innerHTML=h||`<span class="none">Nessuna attività.</span>`;}
+$r("dnQ").addEventListener("input",dnList);$r("dnW").addEventListener("change",dnList);
+const dnClose=()=>{$r("dnBox").hidden=true;};
+$r("dnClose").onclick=dnClose;$r("dnScrim").onclick=dnClose;
+document.addEventListener("keydown",ev=>{if(ev.key!=="Escape")return;if(!$r("tdBox").hidden)tdClose();else if(!$r("dnBox").hidden)dnClose();});
+APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 })(document.getElementById('sec-cruscotto'));</script>
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="16/11/2026 16:35";
+const VERSIONE="27/11/2026 09:50";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
