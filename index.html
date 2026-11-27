@@ -586,7 +586,7 @@ function lattSay(t,id){lattMsg={id,t};if(openId===id)openDrawer(id);clearTimeout
 async function lattGen(c){const y=esYear(c),e=ex(c,y),id=c.id;if(lattStop(c,y,e))return;
   lattBusy=true;lattSay("Preparo la lettera…",id);
   try{const buf=await APP.docGet(lattFile(c)),L=leadDef(c,y),gd=Math.min(c.giorno,lastDay(y,c.mese)),ch=new Date(y,c.mese-1,gd),dl=new Date(e.relazione+"T00:00");
-    const v={DLET:DOCGEN.itD(dl),DLETL:DOCGEN.itL(dl),CH:DOCGEN.itD(ch),CHL:DOCGEN.itL(ch),CHE:DOCGEN.enD(ch),ANNO:String(y)};
+    const v={DLET:DOCGEN.itD(dl),DLETL:DOCGEN.itL(dl),CH:DOCGEN.itD(ch),CHL:DOCGEN.itL(ch),CHE:DOCGEN.enD(ch),CHUS:DOCGEN.enL(ch),ANNO:String(y)};
     if(L){const pn=L.y[0][8],ut=L.y[0][21],f=n=>Math.round(Math.abs(n||0)).toLocaleString("it-IT");
       Object.assign(v,{PN:(pn<0?"-":"")+f(pn),RIS:f(ut),UTILE:ut<0?"perdita":"utile",UNUTILE:ut<0?"una perdita":"un utile",PROFIT:ut<0?"loss":"profit"});}
     const blob=await DOCGEN.fillZip(buf,v);
@@ -3996,7 +3996,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="27/11/2026 12:20";
+const VERSIONE="27/11/2026 12:30";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
