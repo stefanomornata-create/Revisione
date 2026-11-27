@@ -104,6 +104,11 @@ legend{font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:
 .step .warnt{color:var(--warn)}
 .btn.sm{padding:5px 10px;font-size:13px}
 .btn:disabled{opacity:.5;cursor:default}
+.lask{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--accent-soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.lask .lah{grid-column:1/-1;font-size:13px;font-weight:600}
+.lask .lah small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+.lask .lab{grid-column:1/-1;display:flex;gap:8px}
+@media (max-width:520px){.lask{grid-template-columns:1fr}}
 .lmsg{grid-column:1/-1;font-size:12.5px;color:var(--muted);background:var(--sunk);border-radius:8px;padding:6px 10px}
 .appbar{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
 .appbar-in,.tabs{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
@@ -567,31 +572,46 @@ $("rows").onkeydown=e=>{if(e.key==="Enter"){const tr=e.target.closest("tr[data-i
 // ---- lettera di attestazione: modello Word del cliente su Drive (latt_<uid>.docx), date in esercizi[X] ----
 // lattGen = generata, lattInv = inviata (alla generazione), lattRic = ricevuta firmata (data salvata in silenzio)
 const VALK=["PN","RIS","UTILE","UNUTILE","PROFIT"];
-let lattMsg={id:0,t:""},lattBusy=false;
+let lattMsg={id:0,t:""},lattBusy=false,lattAsk=null;
 const isoT=()=>`${TODAY.getFullYear()}-${pad(TODAY.getMonth()+1)}-${pad(TODAY.getDate())}`;
 const lattFile=c=>"latt_"+c.uid+".docx";
 function leadDef(c,y){const L=(APP.data.lead||{})[c.sigla];return L&&L.lead&&L.lead[1]==="def"&&+L.lead[0]===y?L:null;}
 function lattStop(c,y,e){const m=c.lattMod;if(!m)return "";
-  if(!e.relazione)return "inserire la data della relazione";
-  if(m.val&&!leadDef(c,y))return "serve il Lead definitivo "+y;return "";}
+  if(!e.relazione)return "inserire la data della relazione";return "";}
+const nIt=n=>String(Math.round(Math.abs(n||0))).replace(/\B(?=(\d{3})+(?!\d))/g,"."); // punto delle migliaia anche sotto 10.000
+const nParse=v=>{v=String(v||"").trim().replace(/\s|€/g,"").replace(/\./g,"").replace(",",".");return v===""||isNaN(+v)?null:Math.round(+v);};
+const leadV=(c,y)=>{const L=leadDef(c,y);return L?[L.y[0][8],L.y[0][21]]:null;};
+// lettera generata con valori del Lead poi cambiati (Lead ricaricato dopo la generazione)
+function lattDiff(c,y,e){const v=leadV(c,y);return !!(e.lattGen&&e.lattLv&&v&&(v[0]!==e.lattLv[0]||v[1]!==e.lattLv[1]));}
+function lattAskBox(c,y,e){const a=lattAsk,val=c.lattMod&&c.lattMod.val,ok=!val||(a.pn!=null&&a.ris!=null);
+  return `<div class="lask"><div class="lah">Valori del bilancio da depositare <small>${a.src}</small></div>
+    <label class="f"><span>Patrimonio netto</span><input id="e_lPN" data-la="pn" inputmode="decimal" class="mono" value="${a.pn==null?"":(a.pn<0?"-":"")+nIt(a.pn)}"></label>
+    <label class="f"><span>Risultato (perdita con il meno)</span><input id="e_lRis" data-la="ris" inputmode="decimal" class="mono" value="${a.ris==null?"":(a.ris<0?"-":"")+nIt(a.ris)}"></label>
+    <div class="lab"><button type="button" class="btn sm" data-lgo="1" ${ok?"":"disabled"}>Genera</button><button type="button" class="btn ghost sm" data-lgx="1">Annulla</button></div></div>`;}
 function lattRows(c,y,e){const m=c.lattMod,stop=lattStop(c,y,e);
   const ml=m?`modello del ${fmt(m.d)} · <button type="button" class="lnk" data-lm="get">Scarica</button> · <button type="button" class="lnk" data-lm="up">Sostituisci</button>`
     :`<button type="button" class="lnk" data-lm="up">Carica modello</button>`;
-  return `${m?`<div class="step ${e.lattGen?"on":""}"><span class="dot"></span><label>Lettera di attestazione<small class="lsub">${stop?`<span class="warnt">${stop}</span>`:e.lattGen?"generata il "+fmt(e.lattGen):""}</small><small class="lsub">${ml}</small></label>
-      <button type="button" class="btn ghost sm" data-lg="1" ${stop||lattBusy?"disabled":""}>${e.lattGen?"Rigenera":"Genera"}</button></div>`:""}
+  return `${m?`<div class="step ${e.lattGen?"on":""}"><span class="dot"></span><label>Lettera di attestazione<small class="lsub">${stop?`<span class="warnt">${stop}</span>`:e.lattGen?"generata il "+fmt(e.lattGen)+(e.lattPN!=null&&e.lattPN!==undefined?` · PN ${(e.lattPN<0?"-":"")+nIt(e.lattPN)} · ${e.lattRis<0?"perdita":"utile"} ${nIt(e.lattRis)}`:""):""}</small>${lattDiff(c,y,e)?`<small class="lsub warnt">Lead cambiato dopo la generazione: rigenera</small>`:""}<small class="lsub">${ml}</small></label>
+      <button type="button" class="btn ghost sm" data-lg="1" ${stop||lattBusy||(lattAsk&&lattAsk.id===c.id)?"disabled":""}>${e.lattGen?"Rigenera":"Genera"}</button></div>
+    ${lattAsk&&lattAsk.id===c.id?lattAskBox(c,y,e):""}`:""}
     <div class="step ${e.lattInv?"on":""}"><span class="dot"></span><label for="e_lattInv">Lettera inviata${m?"":`<small class="lsub">${ml}</small>`}</label><input type="date" id="e_lattInv" data-e="lattInv" value="${e.lattInv||""}"></div>
     <div class="step ${e.lattRic?"on":""}"><span class="dot"></span><label for="e_lattRic">Lettera ricevuta firmata</label><label class="chk"><input type="checkbox" id="e_lattRic" data-ed="lattRic" ${e.lattRic?"checked":""}> Fatto</label></div>
     ${lattMsg.t&&lattMsg.id===c.id?`<div class="lmsg">${esc(lattMsg.t)}</div>`:""}`;}
 function lattSay(t,id){lattMsg={id,t};if(openId===id)openDrawer(id);clearTimeout(lattSay.t);lattSay.t=setTimeout(()=>{lattMsg={id:0,t:""};if(openId===id)openDrawer(id);},8000);}
-async function lattGen(c){const y=esYear(c),e=ex(c,y),id=c.id;if(lattStop(c,y,e))return;
+function lattOpen(c){const y=esYear(c),e=ex(c,y),v=leadV(c,y);
+  lattAsk=v?{id:c.id,pn:v[0],ris:v[1],src:"dal Lead definitivo "+y+": controlla con l'XBRL"}
+    :e.lattPN!=null?{id:c.id,pn:e.lattPN,ris:e.lattRis,src:"usati per l'ultima lettera"}
+    :{id:c.id,pn:null,ris:null,src:"nessun Lead definitivo "+y+": inseriscili a mano"};openDrawer(c.id);}
+async function lattGen(c){const y=esYear(c),e=ex(c,y),id=c.id;if(lattStop(c,y,e)||!lattAsk)return;
+  const pn=lattAsk.pn,ut=lattAsk.ris;if(c.lattMod.val&&(pn==null||ut==null))return;
   lattBusy=true;lattSay("Preparo la lettera…",id);
-  try{const buf=await APP.docGet(lattFile(c)),L=leadDef(c,y),gd=Math.min(c.giorno,lastDay(y,c.mese)),ch=new Date(y,c.mese-1,gd),dl=new Date(e.relazione+"T00:00");
+  try{const buf=await APP.docGet(lattFile(c)),L=pn!=null&&ut!=null,gd=Math.min(c.giorno,lastDay(y,c.mese)),ch=new Date(y,c.mese-1,gd),dl=new Date(e.relazione+"T00:00");
     const v={DLET:DOCGEN.itD(dl),DLETL:DOCGEN.itL(dl),CH:DOCGEN.itD(ch),CHL:DOCGEN.itL(ch),CHE:DOCGEN.enD(ch),CHUS:DOCGEN.enL(ch),ANNO:String(y)};
-    if(L){const pn=L.y[0][8],ut=L.y[0][21],f=n=>Math.round(Math.abs(n||0)).toLocaleString("it-IT");
+    if(L){const f=nIt;
       Object.assign(v,{PN:(pn<0?"-":"")+f(pn),RIS:f(ut),UTILE:ut<0?"perdita":"utile",UNUTILE:ut<0?"una perdita":"un utile",PROFIT:ut<0?"loss":"profit"});}
     const blob=await DOCGEN.fillZip(buf,v);
     DOCGEN.save(blob,`1.12 Lettera attestazione_${c.sigla} ${String(y).slice(2)}.docx`);
-    e.lattGen=isoT();e.lattInv=isoT();lattBusy=false;render();lattSay("Lettera generata: inviata oggi",id);}
+    e.lattGen=isoT();e.lattInv=isoT();e.lattPN=pn;e.lattRis=ut;e.lattLv=leadV(c,y);lattAsk=null;lattBusy=false;render();lattSay("Lettera generata: inviata oggi",id);}
   catch(err){lattBusy=false;lattSay("Lettera non generata: "+err.message,id);}}
 async function lattUp(c,f){const id=c.id;lattBusy=true;lattSay("Carico il modello su Drive…",id);
   try{if(!/\.docx$/i.test(f.name))throw new Error("serve un file .docx");
@@ -603,10 +623,12 @@ async function lattUp(c,f){const id=c.id;lattBusy=true;lattSay("Carico il modell
 async function lattGet(c){try{const buf=await APP.docGet(lattFile(c));
     DOCGEN.save(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}),(c.lattMod&&c.lattMod.nome)||lattFile(c));}
   catch(err){lattSay("Modello non scaricato: "+err.message,c.id);}}
+$("dBody").addEventListener("input",ev=>{const t=ev.target;if(!t.dataset.la||!lattAsk)return;lattAsk[t.dataset.la]=nParse(t.value);
+  const g=root.querySelector("[data-lgo]");if(g){const c=clients.find(x=>x.id===openId);g.disabled=!!(c&&c.lattMod&&c.lattMod.val)&&(lattAsk.pn==null||lattAsk.ris==null);}});
 const lattIn=document.createElement("input");lattIn.type="file";lattIn.accept=".docx";lattIn.hidden=true;root.appendChild(lattIn);
 lattIn.onchange=()=>{const f=lattIn.files[0],c=clients.find(x=>x.id===openId);lattIn.value="";if(f&&c)lattUp(c,f);};
 $("dBody").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const c=clients.find(x=>x.id===openId);if(!c)return;
-  if(b.dataset.lg)lattGen(c);else if(b.dataset.lm==="up")lattIn.click();else if(b.dataset.lm==="get")lattGet(c);});
+  if(b.dataset.lg)lattOpen(c);else if(b.dataset.lgo)lattGen(c);else if(b.dataset.lgx){lattAsk=null;openDrawer(c.id);}else if(b.dataset.lm==="up")lattIn.click();else if(b.dataset.lm==="get")lattGet(c);});
 
 // ---- scheda cliente ----
 let openId=null;
@@ -653,7 +675,7 @@ function openDrawer(id){
   $("drawerBox").hidden=false;
 }
 $("dBody").addEventListener("change",ev=>{
-  const t=ev.target,c=clients.find(x=>x.id===openId);if(!c)return;
+  const t=ev.target,c=clients.find(x=>x.id===openId);if(!c||t.dataset.la)return;
   let v=t.type==="checkbox"?t.checked:t.dataset.bool?t.value==="1":t.value;
   if(t.type==="number")v=t.value===""?null:+t.value;
   if(t.dataset.k){c[t.dataset.k]=v; if(t.dataset.k==="sigla")c.sigla=String(v).toUpperCase();}
@@ -662,7 +684,7 @@ $("dBody").addEventListener("change",ev=>{
   render(); openDrawer(openId);
   const again=$(t.id); if(again)again.focus();
 });
-function closeDrawer(){$("drawerBox").hidden=true;openId=null;}
+function closeDrawer(){$("drawerBox").hidden=true;openId=null;lattAsk=null;}
 $("dClose").onclick=closeDrawer;$("scrim").onclick=closeDrawer;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openId)closeDrawer();});
 $("add").onclick=()=>{const id=Math.max(...clients.map(c=>c.id))+1;
@@ -3996,7 +4018,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="27/11/2026 12:30";
+const VERSIONE="27/11/2026 12:49";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
