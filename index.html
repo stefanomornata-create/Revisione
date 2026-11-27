@@ -99,6 +99,12 @@ legend{font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:
 .step.on .dot{background:var(--accent);border-color:var(--accent)}
 .step label{font-size:13.5px}
 .hist{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.step .lsub{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
+.step .lsub .lnk{border:0;background:none;color:var(--accent);font:inherit;font-size:11.5px;cursor:pointer;padding:0}
+.step .warnt{color:var(--warn)}
+.btn.sm{padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:default}
+.lmsg{grid-column:1/-1;font-size:12.5px;color:var(--muted);background:var(--sunk);border-radius:8px;padding:6px 10px}
 .appbar{background:var(--surface);border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);z-index:5}
 .appbar-in,.tabs{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .appbar-in{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-block:10px}
@@ -302,6 +308,18 @@ APP.importFile=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>{t
   merge(D,j);saveLocal();ok();}catch(e){ko(e);}};r.onerror=()=>ko(r.error);r.readAsText(f);});
 APP.hasToken=valid;
 APP.gtok=()=>valid()?tok:null;
+// file a parte nella cartella dell'app (modelli Word delle lettere di attestazione)
+const fIds={};
+async function fFind(name){if(fIds[name])return fIds[name];
+  const r=await api("https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q="+encodeURIComponent(`name='${name}'`)+"&fields=files(id)");
+  const j=await r.json();return fIds[name]=(j.files&&j.files[0]&&j.files[0].id)||null;}
+APP.docPut=async(name,blob)=>{if(!valid())throw new Error("accedi a Drive");const id=await fFind(name);
+  const meta={name};if(!id)meta.parents=["appDataFolder"];
+  const fd=new FormData();fd.append("metadata",new Blob([JSON.stringify(meta)],{type:"application/json"}));fd.append("file",blob);
+  const r=await api("https://www.googleapis.com/upload/drive/v3/files"+(id?"/"+id:"")+"?uploadType=multipart&fields=id",{method:id?"PATCH":"POST",body:fd});
+  const j=await r.json();fIds[name]=j.id||id;};
+APP.docGet=async name=>{if(!valid())throw new Error("accedi a Drive");const id=await fFind(name);
+  if(!id)throw new Error("modello non trovato su Drive");const r=await api("https://www.googleapis.com/drive/v3/files/"+id+"?alt=media");return r.arrayBuffer();};
 setInterval(()=>{if(APP.ready)APP.persist();},3000);
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&APP.ready){APP.persist();if(saveT){clearTimeout(saveT);saveT=null;APP.sync();}}});
 window.addEventListener("focus",()=>{if(APP.ready&&valid())APP.sync();});
@@ -321,8 +339,9 @@ const DOCGEN=(()=>{
     s.src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";s.onload=ok;s.onerror=()=>{zp=null;ko(new Error("libreria Word non raggiungibile"));};document.head.appendChild(s);})));
   const xesc=s=>String(s??"").replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
   async function fill(key,vals){
-    if(!TPL[key])throw new Error("modello non trovato: "+key);
-    await lib();const z=await JSZip.loadAsync(TPL[key],{base64:true});
+    if(!TPL[key])throw new Error("modello non trovato: "+key);return fillZip(TPL[key],vals,{base64:true});}
+  async function fillZip(src,vals,opt){
+    await lib();const z=await JSZip.loadAsync(src,opt);
     for(const f of Object.keys(z.files)){if(!/^word\/(document|header\d*|footer\d*)\.xml$/.test(f))continue;
       const x=(await z.file(f).async("string")).replace(/%%([A-Z0-9]+)%%/g,(m,k)=>k in vals?xesc(vals[k]):m);z.file(f,x);}
     return z.generateAsync({type:"blob",compression:"DEFLATE",mimeType:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"});}
@@ -332,7 +351,13 @@ const DOCGEN=(()=>{
     if(items.length===1){save(await fill(items[0].key,items[0].vals),items[0].name);return;}
     await lib();const out=new JSZip();for(const it of items)out.file(it.name,await fill(it.key,it.vals));
     save(await out.generateAsync({type:"blob",compression:"DEFLATE"}),zipName);}
-  return {itD,itL,enL,fill,save,many,lib};
+  const enD=d=>d?`${d.getDate()} ${ME[d.getMonth()]} ${d.getFullYear()}`:"";
+  // segnaposto presenti in un docx
+  async function keys(src){await lib();const z=await JSZip.loadAsync(src),K=new Set();
+    for(const f of Object.keys(z.files)){if(!/^word\/(document|header\d*|footer\d*)\.xml$/.test(f))continue;
+      ((await z.file(f).async("string")).match(/%%[A-Z0-9]+%%/g)||[]).forEach(k=>K.add(k.slice(2,-2)));}
+    return [...K];}
+  return {itD,itL,enL,enD,fill,fillZip,keys,save,many,lib};
 })();
 
 // ---- scadenze fiscali: regole fisse, slittamento al primo giorno lavorativo, proroghe in APP.data.scadX[chiave] = {d, nota} ----
@@ -539,6 +564,50 @@ $("rows").onclick=e=>{const tr=e.target.closest("tr[data-id]");if(!tr)return;
   openDrawer(+tr.dataset.id);};
 $("rows").onkeydown=e=>{if(e.key==="Enter"){const tr=e.target.closest("tr[data-id]");if(tr)openDrawer(+tr.dataset.id);}};
 
+// ---- lettera di attestazione: modello Word del cliente su Drive (latt_<uid>.docx), date in esercizi[X] ----
+// lattGen = generata, lattInv = inviata (alla generazione), lattRic = ricevuta firmata (data salvata in silenzio)
+const VALK=["PN","RIS","UTILE","UNUTILE","PROFIT"];
+let lattMsg={id:0,t:""},lattBusy=false;
+const isoT=()=>`${TODAY.getFullYear()}-${pad(TODAY.getMonth()+1)}-${pad(TODAY.getDate())}`;
+const lattFile=c=>"latt_"+c.uid+".docx";
+function leadDef(c,y){const L=(APP.data.lead||{})[c.sigla];return L&&L.lead&&L.lead[1]==="def"&&+L.lead[0]===y?L:null;}
+function lattStop(c,y,e){const m=c.lattMod;if(!m)return "";
+  if(!e.relazione)return "inserire la data della relazione";
+  if(m.val&&!leadDef(c,y))return "serve il Lead definitivo "+y;return "";}
+function lattRows(c,y,e){const m=c.lattMod,stop=lattStop(c,y,e);
+  const ml=m?`modello del ${fmt(m.d)} · <button type="button" class="lnk" data-lm="get">Scarica</button> · <button type="button" class="lnk" data-lm="up">Sostituisci</button>`
+    :`<button type="button" class="lnk" data-lm="up">Carica modello</button>`;
+  return `${m?`<div class="step ${e.lattGen?"on":""}"><span class="dot"></span><label>Lettera di attestazione<small class="lsub">${stop?`<span class="warnt">${stop}</span>`:e.lattGen?"generata il "+fmt(e.lattGen):""}</small><small class="lsub">${ml}</small></label>
+      <button type="button" class="btn ghost sm" data-lg="1" ${stop||lattBusy?"disabled":""}>${e.lattGen?"Rigenera":"Genera"}</button></div>`:""}
+    <div class="step ${e.lattInv?"on":""}"><span class="dot"></span><label for="e_lattInv">Lettera inviata${m?"":`<small class="lsub">${ml}</small>`}</label><input type="date" id="e_lattInv" data-e="lattInv" value="${e.lattInv||""}"></div>
+    <div class="step ${e.lattRic?"on":""}"><span class="dot"></span><label for="e_lattRic">Lettera ricevuta firmata</label><label class="chk"><input type="checkbox" id="e_lattRic" data-ed="lattRic" ${e.lattRic?"checked":""}> Fatto</label></div>
+    ${lattMsg.t&&lattMsg.id===c.id?`<div class="lmsg">${esc(lattMsg.t)}</div>`:""}`;}
+function lattSay(t,id){lattMsg={id,t};if(openId===id)openDrawer(id);clearTimeout(lattSay.t);lattSay.t=setTimeout(()=>{lattMsg={id:0,t:""};if(openId===id)openDrawer(id);},8000);}
+async function lattGen(c){const y=esYear(c),e=ex(c,y),id=c.id;if(lattStop(c,y,e))return;
+  lattBusy=true;lattSay("Preparo la lettera…",id);
+  try{const buf=await APP.docGet(lattFile(c)),L=leadDef(c,y),gd=Math.min(c.giorno,lastDay(y,c.mese)),ch=new Date(y,c.mese-1,gd),dl=new Date(e.relazione+"T00:00");
+    const v={DLET:DOCGEN.itD(dl),DLETL:DOCGEN.itL(dl),CH:DOCGEN.itD(ch),CHL:DOCGEN.itL(ch),CHE:DOCGEN.enD(ch),ANNO:String(y)};
+    if(L){const pn=L.y[0][8],ut=L.y[0][21],f=n=>Math.round(Math.abs(n||0)).toLocaleString("it-IT");
+      Object.assign(v,{PN:(pn<0?"-":"")+f(pn),RIS:f(ut),UTILE:ut<0?"perdita":"utile",UNUTILE:ut<0?"una perdita":"un utile",PROFIT:ut<0?"loss":"profit"});}
+    const blob=await DOCGEN.fillZip(buf,v);
+    DOCGEN.save(blob,`1.12 Lettera attestazione_${c.sigla} ${String(y).slice(2)}.docx`);
+    e.lattGen=isoT();e.lattInv=isoT();lattBusy=false;render();lattSay("Lettera generata: inviata oggi",id);}
+  catch(err){lattBusy=false;lattSay("Lettera non generata: "+err.message,id);}}
+async function lattUp(c,f){const id=c.id;lattBusy=true;lattSay("Carico il modello su Drive…",id);
+  try{if(!/\.docx$/i.test(f.name))throw new Error("serve un file .docx");
+    const buf=await f.arrayBuffer(),K=await DOCGEN.keys(buf);
+    await APP.docPut(lattFile(c),new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}));
+    c.lattMod={d:isoT(),nome:f.name,val:K.some(k=>VALK.includes(k))};lattBusy=false;render();
+    lattSay(K.length?"Modello caricato":"Modello caricato, ma senza campi da aggiornare",id);}
+  catch(err){lattBusy=false;lattSay("Modello non caricato: "+err.message,id);}}
+async function lattGet(c){try{const buf=await APP.docGet(lattFile(c));
+    DOCGEN.save(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}),(c.lattMod&&c.lattMod.nome)||lattFile(c));}
+  catch(err){lattSay("Modello non scaricato: "+err.message,c.id);}}
+const lattIn=document.createElement("input");lattIn.type="file";lattIn.accept=".docx";lattIn.hidden=true;root.appendChild(lattIn);
+lattIn.onchange=()=>{const f=lattIn.files[0],c=clients.find(x=>x.id===openId);lattIn.value="";if(f&&c)lattUp(c,f);};
+$("dBody").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const c=clients.find(x=>x.id===openId);if(!c)return;
+  if(b.dataset.lg)lattGen(c);else if(b.dataset.lm==="up")lattIn.click();else if(b.dataset.lm==="get")lattGet(c);});
+
 // ---- scheda cliente ----
 let openId=null;
 const opt=(arr,v,blank)=>(blank?`<option value="">${blank}</option>`:"")+arr.map(a=>`<option ${a==v?"selected":""}>${a}</option>`).join("");
@@ -575,7 +644,7 @@ function openDrawer(id){
     ${STEPS.map(([k,l,t])=>`<div class="step ${e[k]?"on":""}"><span class="dot"></span><label for="e_${k}">${k==="relazione"?l+" "+y:l}</label>${t==="data"
       ?`<input type="date" id="e_${k}" data-e="${k}" value="${e[k]||""}">`
       :`<label class="chk"><input type="checkbox" id="e_${k}" data-e="${k}" ${e[k]?"checked":""}> Fatto</label>`}</div>`).join("")}
-    <label class="f"><span>Previsione chiusura</span><input type="date" id="e_previsione" data-e="previsione" value="${e.previsione||""}"></label>
+    ${lattRows(c,y,e)}
     <label class="f"><span>Controllo qualità</span><select id="e_cq" data-e="cq" data-bool="1"><option value="0" ${!e.cq?"selected":""}>No</option><option value="1" ${e.cq?"selected":""}>Sì</option></select></label>
     <label class="chk" style="grid-column:1/-1"><input type="checkbox" id="e_nuovo" data-e="nuovo" ${e.nuovo?"checked":""}> Nuovo cliente</label>
     <label class="f full"><span>Note</span><textarea id="e_note" data-e="note" rows="2">${esc(e.note)}</textarea></label>
@@ -589,6 +658,7 @@ $("dBody").addEventListener("change",ev=>{
   if(t.type==="number")v=t.value===""?null:+t.value;
   if(t.dataset.k){c[t.dataset.k]=v; if(t.dataset.k==="sigla")c.sigla=String(v).toUpperCase();}
   if(t.dataset.e){ex(c,esYear(c))[t.dataset.e]=v;}
+  if(t.dataset.ed){ex(c,esYear(c))[t.dataset.ed]=t.checked?isoT():"";}
   render(); openDrawer(openId);
   const again=$(t.id); if(again)again.focus();
 });
@@ -1751,7 +1821,7 @@ APP.sec.dichiarativi.agenda=()=>{const T=[],plus=(s,n)=>new Date(pd(s).getTime()
 <script>(function(root){
 let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;const e=AX(a);
   if(!SEEDED){if(c.lead&&e.leadDef===undefined)e.leadDef=true;if(c.rel&&!e.relazione&&new Date(c.rel)<=TODAY)e.relazione=c.rel;}
-  c.lead=!!e.leadDef;c.rel=e.relazione||null;
+  c.lead=!!e.leadDef;c.rel=e.relazione||null;c.lInv=e.lattInv||"";c.lRic=e.lattRic||"";
   const L=((APP.data||{}).lead||{})[c.sigla],p2=n=>String(n).padStart(2,"0"),cd=p2(a.giorno||31)+"-"+p2(a.mese||12);
   const ld=L&&L.lead?(String(L.lead[3]).length<=2?"31-"+p2(L.lead[3]):String(L.lead[3])):"";
   c.prov=!!(e.leadProv||e.leadDef||(L&&+L.lead[0]===(TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1)&&ld===cd));
@@ -1759,7 +1829,7 @@ let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return
   c.circ={pec1:!!(ci&&ci.p1.pec),pec2:!!(ci&&(ci.noP2||ci.p2.pec)),off:!ci||!ci.attiva};sync(c);if(c.circ.off)c.pre["1.10"]=2;});SEEDED=1;}
 
 const PERSONE=["Nicolò","Giada","Andrea"];
-const TERMINE_MESI=2, AVVISO=30, URGENTE=15;
+const TERMINE_MESI=2, AVVISO=30, URGENTE=15, LETT_SOL=7;
 const PRE=[["1.1","Accettazione / mantenimento"],["1.2","Indipendenza"],["1.3.1","Significatività preliminare"],["1.4","Strategia generale"],["1.5","Comprensione società"],["1.6","Rischio di frode"],["1.7","Rischio di revisione"],["1.8.1","Controllo interno"],["1.8.2","TOC"],["1.9","Strategia e piano di revisione"],["1.10","Circolarizzazioni"],["1.14.1","Continuità aziendale prel."],["1.17.1","Punto audit e CC prel."],["1.18.1","Analytical review prel."]];
 const FIN=[["1.3.2","Significatività finale"],["1.7.4","Rischio di revisione rivisto"],["1.11","Parti correlate"],["1.12","Lettera di attestazione"],["1.13","Eventi successivi"],["1.14.2","Continuità aziendale finale"],["1.15","Riepilogo errori"],["1.16","Relazione di revisione"],["1.17.2","Punto audit e CC final"],["1.18.2","Analytical review finale"]];
 const DAY=864e5;
@@ -1782,7 +1852,10 @@ const MK=(([s,n,t],i)=>{const e=EX[s]||{};
   return{id:i+1,sigla:s,nome:n,tipo:t,attiva:t==="Diretto",lead:!!e.lead,rel:e.rel||null,pc:e.pc||"",fc:e.fc||"",pre,fin,toc,circ,note:""};});
 let clients=CL.map(MK);APP.track('general',clients);
 // 1.10 dipende dalla sezione Circolarizzazioni: fatta quando sono partite le PEC di entrambe le parti
-function sync(c){c.pre["1.10"]=c.circ.pec1&&c.circ.pec2?1:0; if(!c.toc)c.pre["1.8.2"]=2; else if(c.pre["1.8.2"]===2)c.pre["1.8.2"]=0;}
+// 1.12 dall'anagrafica: fatta con la lettera di attestazione ricevuta firmata; 1.16: fatta dal giorno della data relazione
+const AUTO={"1.10":1,"1.12":1,"1.16":1};
+const relOk=c=>!!c.rel&&pd(c.rel)<=TODAY;
+function sync(c){c.pre["1.10"]=c.circ.pec1&&c.circ.pec2?1:0;c.fin["1.12"]=c.lRic?1:0;c.fin["1.16"]=relOk(c)?1:0; if(!c.toc)c.pre["1.8.2"]=2; else if(c.pre["1.8.2"]===2)c.pre["1.8.2"]=0;}
 clients.forEach(sync);
 
 const prog=o=>{const v=Object.values(o),app=v.filter(x=>x!==2);return {done:app.filter(x=>x===1).length,tot:app.length};};
@@ -1845,7 +1918,11 @@ function phase(c,key,list,title,who,whoKey){
     <label class="f"><span>Incaricato</span><select id="${whoKey}" data-w="${whoKey}">${["",...PERSONE].map(x=>`<option ${who===x?"selected":""}>${x}</option>`).join("")}</select></label>
     <div class="f" style="justify-content:flex-end;align-items:flex-start"><button type="button" class="lnk" data-all="${key}">Segna tutte fatte</button></div>
     ${key==="pre"?`<label class="chk" style="grid-column:1/-1"><input type="checkbox" id="toc" data-toc="1" ${c.toc?"checked":""}> TOC</label>`:""}
-    <div class="chips">${list.filter(([k])=>!(k==="1.8.2"&&!c.toc)).map(([k,l])=>k==="1.10"
+    <div class="chips">${list.filter(([k])=>!(k==="1.8.2"&&!c.toc)).map(([k,l])=>k==="1.12"||k==="1.16"
+      ?`<div class="chipc auto" data-s="${o[k]}" title="Dall'anagrafica"><span class="k">${k}</span><span>${l}<br><small>${k==="1.12"
+        ?(c.lRic?"ricevuta il "+dd(pd(c.lRic)):c.lInv?"inviata il "+dd(pd(c.lInv)):"lettera da inviare")
+        :(relOk(c)?"relazione del "+dd(pd(c.rel)):c.rel?"relazione prevista il "+dd(pd(c.rel)):"data relazione in anagrafica")}</small></span></div>`
+      :k==="1.10"
       ?`<div class="chipc auto" data-s="${o[k]}" title="Da Circolarizzazioni: PEC I parte ${c.circ.pec1?"inviate":"da inviare"}, II parte ${c.circ.pec2?"inviate":"da inviare"}"><span class="k">${k}</span><span>${l}<br><small>${o[k]?"PEC I e II parte inviate":"PEC "+(c.circ.pec1?"II parte":"I e II parte")+" da inviare"}</small></span></div>`
       :`<button type="button" class="chipc" data-ph="${key}" data-k="${k}" data-s="${o[k]}" title="${o[k]===2?"Non applicabile":o[k]?"Fatta":"Da fare"}"><span class="k">${k}</span><span>${l}</span></button>`).join("")}</div>
   </fieldset>`;
@@ -1868,7 +1945,7 @@ $("dBody").addEventListener("change",ev=>{const t=ev.target,c=cur();if(!c)return
   if(t.dataset.att)c.attiva=t.checked;else if(t.dataset.toc){c.toc=t.checked;sync(c);}else if(t.dataset.note)c.note=t.value;else if(t.dataset.w)c[t.dataset.w]=t.value;refresh(t);});
 $("dBody").addEventListener("click",ev=>{const c=cur();if(!c)return;const b=ev.target.closest("button");if(!b)return;
   if(b.dataset.ph){const o=c[b.dataset.ph];o[b.dataset.k]=(o[b.dataset.k]+1)%3;refresh();return;}
-  if(b.dataset.all){const o=c[b.dataset.all];Object.keys(o).forEach(k=>{if(o[k]===0&&k!=="1.10")o[k]=1;});refresh();return;}
+  if(b.dataset.all){const o=c[b.dataset.all];Object.keys(o).forEach(k=>{if(o[k]===0&&!AUTO[k])o[k]=1;});refresh();return;}
 });
 function closeDrawer(){$("drawerBox").hidden=true;openId=null;}
 $("dClose").onclick=closeDrawer;$("scrim").onclick=closeDrawer;
@@ -1878,8 +1955,9 @@ render();
 APP.sec['general']={render:()=>render()};
 APP.sec.general.agenda=()=>{const T=[],act=clients.filter(c=>c.attiva);let done=0;
   act.forEach(c=>{const i=info(c),pc=complete(c.pre),fc=complete(c.fin),dl=deadline(c);
-    if(pc&&fc){done++;return;}
     const add=o=>T.push(Object.assign({id:c.id,sigla:c.sigla,nome:c.nome},o)),who=pc?c.fc:c.pc;
+    if(c.lInv&&!c.lRic){const ds=pd(c.lInv);ds.setDate(ds.getDate()+LETT_SOL);add({txt:"Sollecitare lettera di attestazione",cls:"warn",d:ds,sym:"r",fut:ds>TODAY?1:0});}
+    if(pc&&fc){done++;return;}
     if(i.key==="scad"||i.key==="vic")add({txt:pc?"Completare final":"Completare preliminary e final",cls:i.cls,d:dl,sym:"s",who});
     else if(i.key==="pre")add({txt:i.txt,cls:"warn",d:null,sym:"s",who:c.pc});
     else if(dl)add({txt:"Termine carte General",d:dl,sym:"d",fut:1,who});});
@@ -3918,7 +3996,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="27/11/2026 09:50";
+const VERSIONE="27/11/2026 12:20";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
