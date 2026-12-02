@@ -2293,7 +2293,7 @@ const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
 const ADDR=new Proxy({},{get:(o,k)=>{const a=A(k);return a?a.nome:undefined;}});
 const EX={};
 const MK=(([s,n,p],i)=>{const e=EX[s];return{id:i+1,sigla:s,nome:n,partner:p,mese:12,inv:!!e,
-  prev:e?.prev||"",prop:e?.prop||"",conf:e?.conf||"",ora:e?.ora||"",chi:e?.chi||"io",coll:e?.coll||"",fatto:false,note:""};});
+  prev:e?.prev||"",ric:"",prop:e?.prop||"",conf:e?.conf||"",ora:e?.ora||"",chi:e?.chi||"io",coll:e?.coll||"",fatto:false,note:""};});
 let clients=CL.map(MK);APP.track('inventari',clients);
 
 const closing=c=>new Date(X,c.mese,0);
@@ -2305,7 +2305,7 @@ function state(c){
     if(d<0) return {key:"chk",txt:"Segnare come fatto",cls:"warn"};
     if(d<=7) return {key:"soon",txt:d===0?"Oggi":d===1?"Domani":`Tra ${d} giorni`,cls:"neu"};
     return {key:"",txt:"Confermata",cls:"ok"};}
-  if(c.prop) return {key:"conf",txt:"Da confermare",cls:"warn"};
+  if(c.prop||c.ric) return {key:"conf",txt:"Da confermare",cls:"warn"};
   if(TODAY>=avvio) return {key:"ask",txt:"Chiedere la data",cls:(TODAY-avvio)/DAY>=14?"crit":"warn"};
   return {key:"",txt:"In attesa",cls:"neu"};
 }
@@ -2335,7 +2335,7 @@ function _render(){
   $("rows").innerHTML=list.map(({c,s})=>{const dt=c.conf||c.prop;const soon=c.conf&&daysTo(c.conf)>=0&&daysTo(c.conf)<=7;
     return `<tr data-id="${c.id}" tabindex="0"><td><span class="sigla">${c.sigla}</span></td><td>${esc(c.nome)}</td>
     <td><span class="pill ${s.cls}">${s.txt}</span></td>
-    ${c.inv?`<td>${dt?`<span class="when ${soon?"soon":""}">${GG[pd(dt).getDay()]} ${dd(pd(dt))}${c.ora&&c.conf?` <small>${c.ora}</small>`:""}${!c.conf?` <small>proposta</small>`:""}</span>`:'<span class="na">—</span>'}</td>
+    ${c.inv?`<td>${dt?`<span class="when ${soon?"soon":""}">${GG[pd(dt).getDay()]} ${dd(pd(dt))}${c.ora&&c.conf?` <small>${c.ora}</small>`:""}${!c.conf?` <small>proposta</small>`:""}</span>`:c.ric?`<span class="na">richiesta ${dd(pd(c.ric)).slice(0,5)}</span>`:'<span class="na">—</span>'}</td>
     <td>${chiTxt(c)}</td><td class="when">${c.prev?dd(pd(c.prev)):'<span class="na">—</span>'}</td>
     <td><button type="button" class="done-btn ${c.fatto?"on":""}" data-done="${c.id}" aria-label="Inventario fatto" ${c.conf?"":"disabled"}></button></td>`:`<td colspan="4" class="na">—</td>`}</tr>`;}).join("")
     ||`<tr><td colspan="7" class="na" style="padding:20px">Nessun cliente.</td></tr>`;
@@ -2355,6 +2355,7 @@ function openDrawer(id){
   <label class="chk"><input type="checkbox" id="inv" data-f="inv" ${c.inv?"checked":""}> Con inventario</label>
   ${c.inv?`<fieldset><legend>Esercizio al ${dd(closing(c))}</legend>
     <div class="ro"><span>Anno precedente</span><b>${c.prev?dd(pd(c.prev)):"—"}</b></div>
+    <div class="row2"><label class="chk"><input type="checkbox" id="ric" data-f="ric" ${c.ric?"checked":""}> Richiesta inviata${c.ric?` <span class="na">il ${dd(pd(c.ric)).slice(0,5)}</span>`:""}</label></div>
     <label class="f"><span>Data proposta</span><input type="date" id="prop" data-f="prop" value="${c.prop}"></label>
     <div class="f" style="justify-content:flex-end">${c.prop&&!c.conf?`<button type="button" class="btn ghost" data-confirm="1">Conferma questa data</button>`:""}</div>
     <label class="f"><span>Data confermata</span><input type="date" id="conf" data-f="conf" value="${c.conf}"></label>
@@ -2369,7 +2370,11 @@ function openDrawer(id){
 }
 const cur=()=>clients.find(x=>x.id===openId);
 $("dBody").addEventListener("change",ev=>{const t=ev.target,c=cur();if(!c||!t.dataset.f)return;
-  c[t.dataset.f]=t.type==="checkbox"?t.checked:t.value;if(t.dataset.f==="chi"&&t.value==="partner")c.coll="";
+  const iso=x=>`${x.getFullYear()}-${pad(x.getMonth()+1)}-${pad(x.getDate())}`;
+  if(t.dataset.f==="ric")c.ric=t.checked?iso(TODAY):"";
+  else c[t.dataset.f]=t.type==="checkbox"?t.checked:t.value;
+  if(t.dataset.f==="prop"&&c.prop&&!c.ric)c.ric=iso(TODAY);
+  if(t.dataset.f==="chi"&&t.value==="partner")c.coll="";
   render();openDrawer(openId);const a=$(t.id);if(a)a.focus();});
 $("dBody").addEventListener("click",ev=>{const b=ev.target.closest("[data-confirm]");if(!b||b.disabled)return;const c=cur();c.conf=c.prop;render();openDrawer(openId);});
 function closeDrawer(){$("drawerBox").hidden=true;openId=null;}
@@ -2383,7 +2388,7 @@ APP.sec.inventari.agenda=()=>{const T=[],L=clients.filter(c=>c.inv);let done=0;
     const pt=c.chi==="partner"?` (va il partner${c.partner?" "+c.partner:""})`:"";
     const add=o=>T.push(Object.assign({id:c.id,sigla:c.sigla,nome:c.nome,who:""},o));
     if(s.key==="ask")add({txt:"Chiedere la data dell'inventario"+pt,cls:s.cls,d:avvio,sym:"d"});
-    else if(s.key==="conf")add({txt:"Confermare la data dell'inventario"+pt,cls:"warn",d:pd(c.prop),sym:"d"});
+    else if(s.key==="conf")add({txt:"Confermare la data dell'inventario"+pt,cls:"warn",d:pd(c.prop||c.ric),sym:"d"});
     else if(s.key==="chk")add({txt:"Segnare l'inventario come fatto",cls:"warn",d:pd(c.conf),sym:"s",who:c.chi==="io"?c.coll:""});
     else if(c.conf)add({txt:"Inventario"+(c.ora?" ore "+c.ora:"")+pt,d:pd(c.conf),sym:"d",fut:1,who:c.chi==="io"?c.coll:""});
     else if(TODAY<avvio)add({txt:"Chiedere la data dell'inventario"+pt,d:avvio,sym:"d",fut:1});});
@@ -4022,7 +4027,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="02/12/2026 11:40";
+const VERSIONE="02/12/2026 12:40";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
