@@ -1024,6 +1024,7 @@ APP.sec.circolarizzazioni.parts=()=>{const a=clients.filter(c=>c.attiva);
 #sec-controlli .mk.sq{border-radius:3px}
 #sec-controlli .mk.ci{border-radius:50%}
 #sec-controlli .mk.on{background:var(--accent);border-color:var(--accent)}
+#sec-controlli .mk.rc{border-color:var(--accent);background:linear-gradient(90deg,var(--accent) 50%,transparent 50%)}
 #sec-controlli .mk.miss{border-color:var(--crit);background:var(--crit-soft)}
 #sec-controlli .req .miss-n{color:var(--crit);font-weight:600;font-family:var(--f-mono)}
 #sec-controlli .req .sol-n{color:var(--warn);font-weight:600}
@@ -1179,6 +1180,7 @@ const MK=(([s,n,t],i)=>{const e=EX[s]||{};return{id:i+1,sigla:s,nome:n,tipo:t,me
 let clients=CL.map(MK);APP.track('controlli',clients);
 
 // stato di una verifica per richiesta
+const rcv=q=>!!(q.ric||q.chk);
 function vState(c,r,cc){
   const req=c["r"+r],ds=docsFor(c,r,cc);
   if(!ds.length) return "na";
@@ -1195,7 +1197,8 @@ function actions(c){
   [1,2].forEach(r=>{
     const q=c["r"+r],Rp=P["r"+r];
     if(!q.sent){ if(TODAY>=Rp.avail){const late=(TODAY-Rp.avail)/DAY>=ALLARME_INVIO_GG;out.push({key:"invio",txt:`Inviare richiesta ${r}`,cls:late?"crit":"warn",r});} return;}
-    if(!q.chk){ out.push(days(q.sent)>=SOLLECITO_GG&&!q.sol?{key:"check",txt:`Controllare documenti R${r}`,cls:"crit",r}:{key:"check",txt:`Controllare documenti R${r}`,cls:"warn",r}); return;}
+    if(!q.chk){ if(!rcv(q)){ out.push(!q.sol&&days(q.sent)>=SOLLECITO_GG?{key:"sol",txt:`Sollecitare documenti R${r}`,cls:"crit",r}:{key:"",txt:`Attesa documenti R${r}`,cls:"neu",r}); return;}
+      out.push({key:"check",txt:`Controllare documenti R${r}`,cls:"warn",r}); return;}
     const mi=missOf(c,r).length,pe=pendOf(c,r);
     if(pe.length) out.push({key:"rich",txt:pe.length===1?`Richiedere ${pe[0][1]} R${r}`:`Richiedere ${pe.length} documenti scaduti R${r}`,cls:"warn",r});
     if(mi){ if(!q.sol&&days(solBase(c,r))>=SOLLECITO_GG) out.push({key:"sol",txt:`Sollecitare documenti R${r}`,cls:"crit",r});
@@ -1221,7 +1224,7 @@ function reqCell(c,r){
   const q=c["r"+r];
   if(!q.sent) return `<span class="req"><span class="mk sq"></span><span class="mk ci"></span><span class="na">da inviare</span></span>`;
   const mi=missOf(c,r).length;
-  const docs=!q.chk?`<span class="mk ci"></span>`:mi?`<span class="mk ci miss"></span><span class="miss-n">${mi}</span>`:`<span class="mk ci on"></span>`;
+  const docs=!q.chk?(rcv(q)?`<span class="mk ci rc" title="Ricevuti ${fmt(q.ric)}"></span>`:`<span class="mk ci"></span>`):mi?`<span class="mk ci miss"></span><span class="miss-n">${mi}</span>`:`<span class="mk ci on"></span>`;
   return `<span class="req" title="Inviata ${fmt(q.sent)}"><span class="mk sq on"></span>${docs}${q.sol?`<span class="sol-n" title="Sollecitato">S</span>`:""}</span>`;
 }
 function verCell(c){
@@ -1264,7 +1267,7 @@ $("rows").onkeydown=e=>{if(e.key==="Enter"){const tr=e.target.closest("tr[data-i
 let openId=null,tab="1",mailOpen=null;
 function mailText(c,r,soll){
   const P=periods(c),Rp=P["r"+r],q=c["r"+r];
-  const mo=missOf(c,r),ds=catalog(c,r).filter(d=>soll?mo.includes(d[0]):!isFut(c,r,d[0]));
+  const mo=missOf(c,r),ds=catalog(c,r).filter(d=>soll&&rcv(q)?mo.includes(d[0]):!isFut(c,r,d[0]));
   const per=`dal ${dd(Rp.from)} al ${dd(Rp.to)}`;
   return `A: ${c.contatto||"(contatto mancante in anagrafica)"}\nOggetto: ${c.nome} - ${soll?"sollecito ":""}documenti per le verifiche periodiche ${per}\n\nBuongiorno,\n\n${soll?"non abbiamo ancora ricevuto i seguenti documenti, necessari per completare le verifiche periodiche relative al periodo "+per+":":"per lo svolgimento delle verifiche periodiche relative al periodo "+per+", vi chiediamo di inviarci i seguenti documenti:"}\n\n${ds.map(d=>{const n=soll&&q.nm[d[0]];return `- ${d[1]}${n?": "+n:d[3]?": "+d[3]:""}`;}).join("\n")}\n\nGrazie e cordiali saluti`;
 }
@@ -1273,11 +1276,12 @@ function reqBlock(c,r){
   return `<fieldset><legend>Richiesta ${r} · ${r===1?"I–III trimestre":"IV trimestre"}</legend>
     <div class="ro"><span>Periodo</span><b>${dd(Rp.from)} – ${dd(Rp.to)}</b></div>
     <label class="f"><span>Data invio richiesta</span><input type="date" id="sent${r}" data-q="${r}" data-f="sent" value="${q.sent||""}"></label>
-    <div class="f" style="justify-content:flex-end"><label class="chk"><input type="checkbox" id="sol${r}" data-q="${r}" data-f="sol" ${q.sol?"checked":""} ${q.sent?"":"disabled"}> Sollecito inviato</label></div>
+    <div class="f" style="justify-content:flex-end;gap:6px"><label class="chk"><input type="checkbox" id="ric${r}" data-q="${r}" data-f="ric" ${rcv(q)?"checked":""} ${q.sent&&!q.chk?"":"disabled"}> Documenti ricevuti</label>
+      <label class="chk"><input type="checkbox" id="sol${r}" data-q="${r}" data-f="sol" ${q.sol?"checked":""} ${q.sent?"":"disabled"}> Sollecito inviato</label></div>
     <div class="row2">
       ${q.sent?(q.chk?`<span class="pill ${mi?"crit":"ok"}">${mi?mi+" mancanti":"Documenti completi"}</span>`
         :`<button type="button" class="btn" data-ok="${r}">Documenti completi</button><span class="na">oppure tocca "manca" sui documenti non arrivati</span>`):""}
-      ${c.canale==="mail"?`<button type="button" class="btn ghost" data-mail="${r}:0">Mail richiesta</button>${mi?`<button type="button" class="btn ghost" data-mail="${r}:1">Mail sollecito</button>`:""}`:""}
+      ${c.canale==="mail"?`<button type="button" class="btn ghost" data-mail="${r}:0">Mail richiesta</button>${mi||(q.sent&&!rcv(q))?`<button type="button" class="btn ghost" data-mail="${r}:1">Mail sollecito</button>`:""}`:""}
     </div>
     ${mailOpen&&mailOpen.startsWith(r+":")?`<div class="mailbox"><textarea id="mailtxt" readonly>${esc(mailText(c,r,mailOpen.endsWith(":1")))}</textarea><div class="row2"><button type="button" class="btn" data-out="1">Apri in Outlook</button><button type="button" class="btn ghost" data-copy="1">Copia testo</button><span class="na" id="copied"></span></div></div>`:""}
     <div class="docs">${ds.map(d=>{const fu=isFut(c,r,d[0]),pe=!fu&&q.sent&&isPend(c,r,d[0]),m=!fu&&!pe&&q.miss.includes(d[0]),du=dueOf(c,r,d[0]);
@@ -1319,17 +1323,17 @@ $("dBody").addEventListener("change",ev=>{const t=ev.target,c=cur();if(!c)return
   if(t.dataset.att)c.attiva=t.checked;
   else if(t.dataset.note)c.note=t.value;
   else if(t.dataset.c)c[t.dataset.c]=t.value;
-  else if(t.dataset.q){const q=c["r"+t.dataset.q];if(t.dataset.f==="sent"){q.sent=t.value||null;if(!q.sent){q.chk=null;q.miss=[];q.sol=null;}}else q.sol=t.checked?ISO():null;}
+  else if(t.dataset.q){const q=c["r"+t.dataset.q];if(t.dataset.f==="sent"){q.sent=t.value||null;if(!q.sent){q.chk=null;q.ric=null;q.miss=[];q.sol=null;}}else if(t.dataset.f==="ric")q.ric=t.checked?ISO():null;else q.sol=t.checked?ISO():null;}
   else if(t.dataset.v){const [r,cc]=t.dataset.v.split(":");const a=c.v[r];t.checked?a.push(cc):a.splice(a.indexOf(cc),1);}
   else if(t.dataset.nm){const [r,k]=t.dataset.nm.split(":");c["r"+r].nm[k]=t.value;}
   else if(t.dataset.p){const k=t.dataset.p;t.checked?c.escl=c.escl.filter(x=>x!==k):c.escl.push(k);}
   refresh(t);});
 $("dBody").addEventListener("click",ev=>{const c=cur();if(!c)return;const b=ev.target.closest("button");if(!b)return;
   if(b.dataset.tab){tab=b.dataset.tab;mailOpen=null;refresh();return;}
-  if(b.dataset.ok){const q=c["r"+b.dataset.ok];q.chk=iso(TODAY);q.miss=[];q.nm={};refresh();return;}
+  if(b.dataset.ok){const q=c["r"+b.dataset.ok];q.chk=iso(TODAY);q.ric=q.ric||q.chk;q.miss=[];q.nm={};refresh();return;}
   if(b.dataset.dopo){const [r,k,v]=b.dataset.dopo.split(":");const q=c["r"+r];q.dopo=Object.assign({},q.dopo||{},{[k]:v==="ok"?"ok":ISO()});
     q.miss=q.miss.filter(x=>x!==k);if(v!=="ok")q.miss.push(k);else delete q.nm[k];refresh();return;}
-  if(b.dataset.miss){const [r,k]=b.dataset.miss.split(":");const q=c["r"+r];q.chk=q.chk||iso(TODAY);
+  if(b.dataset.miss){const [r,k]=b.dataset.miss.split(":");const q=c["r"+r];q.chk=q.chk||iso(TODAY);q.ric=q.ric||q.chk;
     if(q.miss.includes(k)){q.miss=q.miss.filter(x=>x!==k);delete q.nm[k];refresh();}
     else{q.miss.push(k);refresh();const n=$(`nm${r}_${k}`);if(n)n.focus();}return;}
   if(b.dataset.mail){mailOpen=mailOpen===b.dataset.mail?null:b.dataset.mail;refresh();return;}
@@ -1352,10 +1356,10 @@ APP.sec.controlli.agenda=()=>{const T=[],plus=(s,n)=>new Date(pd(s).getTime()+n*
       const pe=x.key==="rich"?pendOf(c,x.r):[];
       add({txt:x.key==="rich"?(pe.length===1?`Richiedere ${pe[0][1]}`:`Richiedere ${pe.length} documenti scaduti`):{invio:"Inviare richiesta",check:"Controllare documenti",sol:"Sollecitare documenti",verif:"Verifiche da fare"}[x.key]+" "+PL[x.r],cls:x.cls,
         sym:{invio:"d",check:"s",rich:"d",sol:"r",verif:"s"}[x.key],who:["check","verif"].includes(x.key)?c.coll:"",
-        d:{invio:P["r"+x.r].avail,check:q.sent&&(x.cls==="crit"?plus(q.sent,SOLLECITO_GG):pd(q.sent)),rich:pe.length&&new Date(Math.min(...pe.map(d=>dueOf(c,x.r,d[0]).getTime()))+DAY),sol:q.sent&&plus(solBase(c,x.r),SOLLECITO_GG),verif:q.chk&&pd(q.chk)}[x.key]||null});});
+        d:{invio:P["r"+x.r].avail,check:q.sent&&pd(q.ric||q.sent),rich:pe.length&&new Date(Math.min(...pe.map(d=>dueOf(c,x.r,d[0]).getTime()))+DAY),sol:q.sent&&plus(solBase(c,x.r),SOLLECITO_GG),verif:q.chk&&pd(q.chk)}[x.key]||null});});
     [1,2].forEach(r=>{const q=c["r"+r];
       if(!q.sent&&TODAY<P["r"+r].avail)add({txt:"Inviare richiesta "+PL[r],d:P["r"+r].avail,sym:"d",fut:1});
-      else if(q.sent&&q.chk&&missOf(c,r).length&&!q.sol&&days(solBase(c,r))<SOLLECITO_GG)add({txt:"Sollecitare documenti "+PL[r],d:plus(solBase(c,r),SOLLECITO_GG),sym:"r",fut:1});
+      else if(q.sent&&(q.chk?missOf(c,r).length:!rcv(q))&&!q.sol&&days(solBase(c,r))<SOLLECITO_GG)add({txt:"Sollecitare documenti "+PL[r],d:plus(solBase(c,r),SOLLECITO_GG),sym:"r",fut:1});
       // documenti non ancora scaduti: da richiedere il giorno dopo la scadenza
       if(q.sent&&q.chk)catalog(c,r).filter(d=>isFut(c,r,d[0])).forEach(d=>add({txt:`Richiedere ${d[1]}`,d:new Date(dueOf(c,r,d[0]).getTime()+DAY),sym:"d",fut:1}));});});
   return {T,prog:[done,act.length]};};
@@ -4018,7 +4022,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="27/11/2026 12:49";
+const VERSIONE="02/12/2026 11:40";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
