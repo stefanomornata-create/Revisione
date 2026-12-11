@@ -184,6 +184,8 @@ const _now=new Date();
 let TODAY=new Date(_now.getFullYear(),_now.getMonth(),_now.getDate());
 const APP={sec:{},ana:[],circ:[]};
 function A(sigla){return APP.ana.find(a=>a.sigla===sigla);}
+// tipo di incarico dall'anagrafica: al cambio la sezione si attiva (Diretto) o si esclude (Ausiliario, Volontaria); poi si può cambiare a mano
+function TIPO(c,a){if(a.tipo&&c.tipo!==a.tipo){c.tipo=a.tipo;c.attiva=a.tipo==="Diretto";}}
 function AX(a){const y=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;return a.esercizi[y]||(a.esercizi[y]={});}
 (function(){
 const KEY="revisione_dati_v1",TOK="revisione_token_v1";
@@ -626,7 +628,7 @@ $("dBody").addEventListener("click",ev=>{const b=ev.target.closest("button");if(
   if(b.dataset.lg)lattOpen(c);else if(b.dataset.lgo)lattGen(c);else if(b.dataset.lgx){lattAsk=null;openDrawer(c.id);}else if(b.dataset.lm==="up")lattIn.click();else if(b.dataset.lm==="get")lattGet(c);});
 
 // ---- scheda cliente ----
-let openId=null;
+let openId=null;const nuovi=new Set(); // clienti creati in questa sessione: la sigla resta modificabile finché la pagina è aperta
 const opt=(arr,v,blank)=>(blank?`<option value="">${blank}</option>`:"")+arr.map(a=>`<option ${a==v?"selected":""}>${a}</option>`).join("");
 function openDrawer(id){
   openId=id; const c=clients.find(x=>x.id===id), y=esYear(c), e=ex(c,y), prev=(c.esercizi[y-1]||{}).relazione, md=mandato(c);
@@ -635,7 +637,8 @@ function openDrawer(id){
   $("dBody").innerHTML=`
   <fieldset><legend>Dati identificativi</legend>
     <label class="f full"><span>Ragione sociale</span><input id="i_nome" data-k="nome" value="${esc(c.nome)}"></label>
-    <label class="f"><span>Sigla</span><input id="i_sigla" data-k="sigla" class="mono" maxlength="4" value="${esc(c.sigla)}"></label>
+    ${c.sigla&&!nuovi.has(c.id)?`<label class="f" title="La sigla collega il cliente alle sezioni e al Lead: non si cambia"><span>Sigla <small class="muted">· non modificabile</small></span><input id="i_sigla" class="mono" value="${esc(c.sigla)}" readonly tabindex="-1"></label>`
+      :`<label class="f"><span>Sigla</span><input id="i_sigla" data-k="sigla" class="mono" maxlength="4" value="${esc(c.sigla)}"></label>`}
     <label class="f"><span>Settore</span><select id="i_settore" data-k="settore">${opt(SETTORI,c.settore,"—")}</select></label>
     <label class="f"><span>Chiusura · giorno</span><input id="i_giorno" data-k="giorno" type="number" min="1" max="31" value="${c.giorno}"></label>
     <label class="f"><span>Chiusura · mese</span><select id="i_mese" data-k="mese">${[...Array(12)].map((_,i)=>`<option value="${i+1}" ${c.mese==i+1?"selected":""}>${["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"][i]}</option>`).join("")}</select></label>
@@ -684,7 +687,7 @@ function closeDrawer(){$("drawerBox").hidden=true;openId=null;lattAsk=null;}
 $("dClose").onclick=closeDrawer;$("scrim").onclick=closeDrawer;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openId)closeDrawer();});
 $("add").onclick=()=>{const id=Math.max(...clients.map(c=>c.id))+1;
-  clients.push({id,uid:"c"+Date.now().toString(36),sigla:"",nome:"",settore:"",giorno:31,mese:12,tipo:"Diretto",origine:"",partner:"",esterno:"",contatto:"",viaPartner:false,ultimoEs:seasonYear(today)+2,collegio:false,attivo:true,note:"",esercizi:{}});
+  nuovi.add(id);clients.push({id,uid:"c"+Date.now().toString(36),sigla:"",nome:"",settore:"",giorno:31,mese:12,tipo:"Diretto",origine:"",partner:"",esterno:"",contatto:"",viaPartner:false,ultimoEs:seasonYear(today)+2,collegio:false,attivo:true,note:"",esercizi:{}});
   render();openDrawer(id);};
 render();
 
@@ -794,7 +797,7 @@ APP.ana=clients;APP.sec['anagrafica']={render:()=>render()};
 
 </section>
 <script>(function(root){
-let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;const e=AX(a);
+let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;TIPO(c,a);if(+a.mese)c.mese=+a.mese;const e=AX(a);
   if(!SEEDED&&c.bdv&&!e.bdv)e.bdv=c.bdv;c.bdv=e.bdv||"";});SEEDED=1;APP.circ=clients;}
 
 const PERSONE=["Nicolò","Giada","Andrea"];
@@ -1096,7 +1099,7 @@ APP.sec.circolarizzazioni.parts=()=>{const a=clients.filter(c=>c.attiva);
 
 </section>
 <script>(function(root){
-function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;c.contatto=a.viaPartner?"":a.contatto;});}
+function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;c.contatto=a.viaPartner?"":a.contatto;TIPO(c,a);if(+a.mese)c.mese=+a.mese;});}
 
 const PERSONE=["Nicolò","Giada","Andrea"];
 const SOLLECITO_GG=14, ALLARME_INVIO_GG=30;
@@ -1453,7 +1456,7 @@ APP.sec.controlli.parts=()=>{const a=clients.filter(c=>c.attiva);
 
 </section>
 <script>(function(root){
-function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;c.contatto=a.viaPartner?"":a.contatto;});}
+function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;c.contatto=a.viaPartner?"":a.contatto;TIPO(c,a);if(+a.mese)c.mese=+a.mese;});}
 
 const PERSONE=["Nicolò","Giada","Andrea"];
 const REG={preavviso:30,richiestaTardi:20,sollecito:7,letteraGG:14,letteraSol:14,vicina:7,attesa:2}; // sollecito: giorni prima della scadenza di invio
@@ -1840,7 +1843,7 @@ APP.sec.dichiarativi.agenda=()=>{const T=[],plus=(s,n)=>new Date(pd(s).getTime()
 
 </section>
 <script>(function(root){
-let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;const e=AX(a);
+let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;TIPO(c,a);const e=AX(a);
   if(!SEEDED){if(c.lead&&e.leadDef===undefined)e.leadDef=true;if(c.rel&&!e.relazione&&new Date(c.rel)<=TODAY)e.relazione=c.rel;}
   c.lead=!!e.leadDef;c.rel=e.relazione||null;c.lInv=e.lattInv||"";c.lRic=e.lattRic||"";
   const L=((APP.data||{}).lead||{})[c.sigla],p2=n=>String(n).padStart(2,"0"),cd=p2(a.giorno||31)+"-"+p2(a.mese||12);
@@ -2070,7 +2073,7 @@ APP.sec.general.parts=()=>{const a=clients.filter(c=>c.attiva);
 
 </section>
 <script>(function(root){
-function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(a)c.nome=a.nome;});}
+function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(a){c.nome=a.nome;TIPO(c,a);}});}
 
 const PERSONE=["Nicolò","Giada","Andrea"];
 const ATTESA_GG=7;
@@ -2095,7 +2098,7 @@ let clients=CL.map(MK);APP.track('audit',clients);
 const eff=(c,k)=>LEGATE[k]&&c.st[k]!==3?c.st[LEGATE[k]]:c.st[k];
 function prog(c){const ks=AREE.map(a=>a[0]).filter(k=>eff(c,k)!==3);return {done:ks.filter(k=>eff(c,k)===1).length,hold:ks.filter(k=>eff(c,k)===2).length,tot:ks.length};}
 const openReq=c=>c.req.filter(r=>!r.ok&&r.d);
-const lateReq=c=>openReq(c).filter(r=>days(r.d)>ATTESA_GG);
+const lateReq=c=>openReq(c).filter(r=>days(r.d)>=ATTESA_GG);
 function info(c){
   if(!c.attiva) return {key:"na",txt:"Escluso",cls:"neu"};
   const p=prog(c),late=lateReq(c);
@@ -2129,7 +2132,7 @@ function _render(){
     <td><span class="pill ${i.cls}">${i.txt}</span></td>
     ${c.attiva?`<td><span class="areas">${AREE.map(([k,l])=>{const s=eff(c,k);return `<span class="ar s${s}${c.cm[k]?" hasc":""}" title="${k} ${l} · ${["da fare","fatto","WIP","N/A"][s]}${c.nt[k]&&s===2?" · "+esc(c.nt[k]):""}${c.cm[k]?" · commento: "+esc(c.cm[k].slice(0,120))+(c.cm[k].length>120?"…":""):""}">${k}</span>`;}).join("")}</span></td>
     <td class="prog">${p.done}/${p.tot}</td>
-    <td>${last?`<span class="rq ${!last.ok&&days(last.d)>ATTESA_GG?"late":""}">${dd(pd(last.d))}${last.ok?" ✓":""}</span>`:'<span class="na">—</span>'}</td>`:`<td colspan="3" class="na">${c.tipo}</td>`}</tr>`;}).join("")
+    <td>${last?`<span class="rq ${!last.ok&&days(last.d)>=ATTESA_GG?"late":""}">${dd(pd(last.d))}${last.ok?" ✓":""}</span>`:'<span class="na">—</span>'}</td>`:`<td colspan="3" class="na">${c.tipo}</td>`}</tr>`;}).join("")
     ||`<tr><td colspan="7" class="na" style="padding:20px">Nessun cliente.</td></tr>`;
 }
 $("todo").onclick=e=>{const b=e.target.closest("[data-g]");if(!b)return;ui.group=ui.group===b.dataset.g?"":b.dataset.g;render();};
@@ -2151,7 +2154,7 @@ function openDrawer(id){
     <label class="f"><span>Incaricato</span><select id="coll" data-c="coll">${["",...PERSONE].map(x=>`<option ${c.coll===x?"selected":""}>${x}</option>`).join("")}</select></label>
   </fieldset>
   <fieldset><legend>Richieste al cliente</legend>
-    <div class="reqs">${c.req.map((r,j)=>{const late=!r.ok&&r.d&&days(r.d)>ATTESA_GG;return `<div class="req ${late?"late":""}">
+    <div class="reqs">${c.req.map((r,j)=>{const late=!r.ok&&r.d&&days(r.d)>=ATTESA_GG;return `<div class="req ${late?"late":""}">
       <input type="date" id="rd${j}" data-r="${j}" data-f="d" value="${r.d}" aria-label="Data richiesta">
       <input type="text" id="rt${j}" data-r="${j}" data-f="txt" value="${esc(r.txt)}" placeholder="Cosa è stato chiesto">
       <label class="chk"><input type="checkbox" id="ro${j}" data-r="${j}" data-f="ok" ${r.ok?"checked":""}> Risposta</label>
@@ -2202,7 +2205,7 @@ APP.sec.audit.agenda=()=>{const T=[],act=clients.filter(c=>c.attiva);let done=0;
     const late=lateReq(c).sort((a,b)=>a.d<b.d?-1:1);
     if(late.length)add({txt:late.length===1?`Sollecitare risposta: ${late[0].txt||"richiesta al cliente"}`:`Sollecitare ${late.length} richieste al cliente`,cls:"crit",d:due(late[0]),sym:"r"});
     if(p.hold)add({txt:p.hold===1?"1 area da completare":`${p.hold} aree da completare`,cls:"warn",d:null,sym:"s"});
-    openReq(c).filter(r=>days(r.d)<=ATTESA_GG).forEach(r=>add({txt:`Risposta attesa: ${r.txt||"richiesta al cliente"}`,d:due(r),sym:"r",fut:1}));});
+    openReq(c).filter(r=>days(r.d)<ATTESA_GG).forEach(r=>add({txt:`Risposta attesa: ${r.txt||"richiesta al cliente"}`,d:due(r),sym:"r",fut:1}));});
   return {T,prog:[done,act.length]};};
 
 })(document.getElementById('sec-audit'));</script>
@@ -2260,7 +2263,7 @@ APP.sec.audit.agenda=()=>{const T=[],act=clients.filter(c=>c.attiva);let done=0;
 
 </section>
 <script>(function(root){
-function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(a){c.nome=a.nome;c.partner=a.partner||c.partner;}});}
+function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(a){c.nome=a.nome;c.partner=a.partner||c.partner;if(+a.mese)c.mese=+a.mese;if(+a.giorno)c.giorno=+a.giorno;}});}
 
 const COLL=["Nicolò","Giada","Andrea"];
 const DAY=864e5;
@@ -2275,11 +2278,12 @@ const daysTo=s=>Math.round((pd(s)-TODAY)/DAY);
 
 const FLT=a=>a.tipo==="Diretto",TUP=a=>[a.sigla,a.nome,a.partner];
 const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
-const MK=(([s,n,p],i)=>({id:i+1,sigla:s,nome:n,partner:p,mese:12,inv:false,
+const MK=(([s,n,p],i)=>({id:i+1,sigla:s,nome:n,partner:p,mese:+(A(s)||{}).mese||12,giorno:+(A(s)||{}).giorno||31,inv:false,
   prev:"",ric:"",prop:"",conf:"",ora:"",chi:"io",coll:"",fatto:false,note:""}));
 let clients=CL.map(MK);APP.track('inventari',clients);
 
-const closing=c=>new Date(X,c.mese,0);
+// chiusura dell'esercizio in cui cade l'inventario: la prima dal 1° settembre della stagione (solari 31/12/X, al 31/08 → 31/08/X+1)
+const closing=c=>{const m=+c.mese||12,at=y=>new Date(y,m-1,Math.min(+c.giorno||31,new Date(y,m,0).getDate()));const d=at(X);return d<new Date(X,8,1)?at(X+1):d;};
 function state(c){
   if(!c.inv) return {key:"na",txt:"Senza inventario",cls:"neu"};
   if(c.fatto) return {key:"",txt:"Fatto",cls:"ok"};
@@ -2536,7 +2540,7 @@ function irow(l,a,b,f,better,nn){let dir="";if(a!=null&&b!=null&&isFinite(a)&&is
 const sub=(t)=>`<tr class="sub"><td colspan="4">${t}</td></tr>`;
 function openDrawer(id){openId=id;const c=clients.find(x=>x.id===id);
   $("dSigla").textContent=c.sigla;$("dTitle").textContent=c.nome;
-  if(c.miss){$("dBody").innerHTML=`<div class="ro"><span>Lead</span><span class="pill neu">non presente nella cartella</span></div>`;$("drawerBox").hidden=false;return;}
+  if(c.miss){$("dBody").innerHTML=`<div class="ro"><span>Lead</span><span class="pill neu">nessun Lead caricato</span></div>`;$("drawerBox").hidden=false;return;}
   const a=c.cur,p=c.prv,Y=c.es,hd=`<tr><th></th><th>${Y}</th><th>${Y-1}</th><th>Δ</th></tr>`,ih=`<tr><th></th><th>${Y}</th><th>${Y-1}</th><th></th></tr>`;
   const det=a.det&&p.det,ax=det?"":" ≈",x=(n,f)=>n==null&&f==null;
   const rr=(l,k,cls,b)=>x(a[k],p[k])?"":row(l,a[k],p[k],fmtE,cls,b),ir=(l,k,f,b,nn)=>x(a[k],p[k])?"":irow(l,a[k],p[k],f,b,nn);
@@ -2645,7 +2649,7 @@ $("leadIn").addEventListener("change",async e=>{const fs=[...e.target.files];e.t
   let n=0;const bad=[],chk=[];const now=Date.now();
   for(const f of fs){try{const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});const r=parseLead(XLSX,wb,f.name,f.lastModified);
       if(!r.sigla||!A(r.sigla)){const nn=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");const a=APP.ana.find(a=>a.sigla&&r.nome&&nn(a.nome)===nn(r.nome));if(a)r.sigla=a.sigla;}
-      if(!r.sigla||!A(r.sigla))throw new Error("cliente non riconosciuto: rinomina il file come Lead_31-12_SIGLA_25_def");
+      if(!r.sigla||!A(r.sigla))throw new Error("cliente non riconosciuto: rinomina il file come Lead 31-12_SIGLA 25_def");
       const old=LEADS[r.sigla];
       if(old&&+old.lead[0]>+r.lead[0]){bad.push(f.name+" (esercizio precedente a quello già caricato)");continue;}
       LEADS[r.sigla]={lead:r.lead,y:r.y,q:r.q,nc:r.nc,_f:{lead:now,y:now,q:now,nc:now}};n++;if(r.nc)chk.push(f.name+" ("+r.nc+" conti non classificati nelle caposchede)");if(r.q.some(v=>Math.abs(v)>1))chk.push(f.name+" (bilancio di verifica non quadra)");}
@@ -3961,7 +3965,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="11/12/2026 12:18";
+const VERSIONE="11/12/2026 12:25";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
