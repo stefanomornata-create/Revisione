@@ -460,7 +460,7 @@ function OUTLOOK(t){const L=t.split("\n");const to=(L[0]||"").replace(/^A:\s*/,"
     <table>
       <thead><tr>
         <th>Sigla</th><th>Società</th><th>Incarico</th><th>Orig. / Partner</th>
-        <th>Chiusura</th><th>Mandato</th><th>Coll.</th><th>Bilancio e relazione</th><th>CQ</th>
+        <th>Chiusura</th><th>Mandato</th><th>Sindaci</th><th>Bilancio e relazione</th><th>CQ</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
@@ -488,7 +488,7 @@ const STEPS=[["bdv","Ultimo aggiornamento bilancio di verifica","data"],["leadPr
 
 const lastDay=(y,m)=>new Date(y,m,0).getDate();
 let clients=Object.keys(APP.data.ana).map(u=>({uid:u,esercizi:{}}));APP.track("anagrafica",clients);
-clients.forEach(c=>{if(typeof c.mese==="string"&&c.mese!=="")c.mese=+c.mese;}); // mese salvato come testo dal menu: sempre numero
+clients.forEach(c=>{if(typeof c.mese==="string"&&c.mese!=="")c.mese=+c.mese;if(c.tipo==="Volontario")c.tipo="Volontaria";}); // mese salvato come testo dal menu: sempre numero
 clients.sort((a,b)=>String(a.nome||"").localeCompare(String(b.nome||""),"it"));clients.forEach((c,i)=>c.id=i+1);
 function ex(c,y){return c.esercizi[y]||(c.esercizi[y]={});}
 
@@ -899,8 +899,8 @@ function mailBody(c,part,kind){
   if(kind==="ric")return [`Circolarizzazioni ${X} - ${c.nome}`,`Buongiorno,\ndovremmo procedere con la seconda parte delle circolarizzazioni, ci occorre un bilancio di verifica al ${chiusuraTxt(c)} e i partitari clienti e fornitori.\n\nPer quanto riguarda il bilancio di verifica non occorre sia già in versione definitiva, ci serve principalmente il dato [BENCHMARK SIGNIFICATIVITA']; mentre per i fornitori ci occorre un'estrazione con il dettaglio dei progressivi dare-avere.\n\nVi chiediamo inoltre di segnalarci agenti, depositari (c/terzisti e c/lavoro) e intercompany, in modo che possano essere escluse dalla selezione e circolarizzati separatamente rispetto a clienti e fornitori.`+fine];
   if(kind==="solF")return [`SOLLECITO: ${subj(c)}`,`Buongiorno,\nricordo che ci occorrono le lettere firmate e il file compilato con gli indirizzi pec, inviati con mail del ${fmt(c[part].inv)}, per poter procedere con l'invio.\n\nRicordo inoltre di modificare la data di risposta all'interno delle lettere.`+fine];
   if(part==="p2")return [subj(c),`Buongiorno,\na seguito delle nostre analisi, abbiamo provveduto alla selezione di clienti e fornitori.\n\nIn allegato troverete i format relativi alle lettere ed il file excel di riepilogo (con i risultati della nostra selezione) da compilare con tutti gli indirizzi pec e da inviarci, ricordiamo di allegare l'estratto conto alla lettera destinata ai clienti.\n\nRicordiamo inoltre che i format delle lettere sono da compilare su carta intestata (a firma del rappresentante legale) e da inviarci a mezzo e-mail in formato .pdf, successivamente noi provvederemo con l'invio.`+fine];
-  if(isNuovo(c))return [subj(c),`Buongiorno,\nnell'ambito delle nostre procedure di circolarizzazione, inoltriamo in allegato il modulo da compilare con tutti i nominativi interessati alla procedura e i relativi indirizzi pec.\n\nRimangono al momento esclusi dal processo di circolarizzazione eventuali agenti, intercompany depositari esterni oltre a clienti e fornitori per i quali verrà fatta una selezione a campione successivamente.\n\nAlleghiamo inoltre i format delle lettere da compilare su carta intestata (a firma del rappresentante legale) da inviarci a mezzo e-mail in formato .pdf, affinché noi possiamo poi procedere all'invio ai destinatari finali.\n\nRimaniamo a disposizione per eventuali chiarimenti.`+fine];
-  return [subj(c),`Buongiorno,\nnell'ambito delle nostre procedure di circolarizzazione, inoltriamo modulo da compilare con tutti i nominativi e i relativi indirizzi PEC, per comodità abbiamo già inserito i soggetti circolarizzati lo scorso esercizio, da modificare nel caso in cui dovessero essere intervenute variazioni.\n\nA riguardo facciamo presente la necessità di segnalarci eventuali:\n•  Nuovi legali a cui sono state affidate pratiche nel corso dell'esercizio;\n•  Nuove agenzie assicurative/broker con cui sono state stipulate polizze;\n•  Nuovi consulenti aziendali/fiscali;\n•  Nuovi rapporti bancari (conti correnti, mutui, finanziamenti, ecc..);\n•  Nuovi contratti di leasing e/o factoring.\n\nNel caso di chiusura di rapporti si prega di segnalarci le eventuali cessazioni fornendoci, ove possibile, la relativa documentazione (in particolar modo nel caso di estinzione di rapporti bancari).\n\nRimangono al momento esclusi dal processo di circolarizzazione eventuali agenti, intercompany depositari esterni oltre a clienti e fornitori per i quali verrà fatta una selezione a campione successivamente.\n\nAlleghiamo inoltre i format delle lettere da compilare su carta intestata (a firma del rappresentante legale) e da inviarci a mezzo e-mail in formato .pdf, affinché noi possiamo poi procedere all'invio ai destinatari finali.`+fine];
+  if(isNuovo(c))return [subj(c),`Buongiorno,\nnell'ambito delle nostre procedure di circolarizzazione, inoltriamo in allegato il modulo da compilare con tutti i nominativi interessati alla procedura e i relativi indirizzi pec.\n\nRimangono al momento esclusi dal processo di circolarizzazione eventuali agenti, intercompany, depositari esterni oltre a clienti e fornitori per i quali verrà fatta una selezione a campione successivamente.\n\nAlleghiamo inoltre i format delle lettere da compilare su carta intestata (a firma del rappresentante legale) da inviarci a mezzo e-mail in formato .pdf, affinché noi possiamo poi procedere all'invio ai destinatari finali.\n\nRimaniamo a disposizione per eventuali chiarimenti.`+fine];
+  return [subj(c),`Buongiorno,\nnell'ambito delle nostre procedure di circolarizzazione, inoltriamo il modulo da compilare con tutti i nominativi e i relativi indirizzi PEC, per comodità abbiamo già inserito i soggetti circolarizzati lo scorso esercizio, da modificare nel caso in cui dovessero essere intervenute variazioni.\n\nA riguardo facciamo presente la necessità di segnalarci eventuali:\n•  Nuovi legali a cui sono state affidate pratiche nel corso dell'esercizio;\n•  Nuove agenzie assicurative/broker con cui sono state stipulate polizze;\n•  Nuovi consulenti aziendali/fiscali;\n•  Nuovi rapporti bancari (conti correnti, mutui, finanziamenti, ecc.);\n•  Nuovi contratti di leasing e/o factoring.\n\nNel caso di chiusura di rapporti si prega di segnalarci le eventuali cessazioni fornendoci, ove possibile, la relativa documentazione (in particolar modo nel caso di estinzione di rapporti bancari).\n\nRimangono al momento esclusi dal processo di circolarizzazione eventuali agenti, intercompany, depositari esterni oltre a clienti e fornitori per i quali verrà fatta una selezione a campione successivamente.\n\nAlleghiamo inoltre i format delle lettere da compilare su carta intestata (a firma del rappresentante legale) e da inviarci a mezzo e-mail in formato .pdf, affinché noi possiamo poi procedere all'invio ai destinatari finali.`+fine];
 }
 const mailText=(c,part,kind)=>{const [o,b]=mailBody(c,part,kind);return `A: ${mailTo(c)}\nOggetto: ${o}\n\n${b}`;};
 function mailCtl(c,part,k,kind){
@@ -1434,7 +1434,7 @@ APP.sec.controlli.parts=()=>{const a=clients.filter(c=>c.attiva);
   </div>
   <div class="tablebox">
     <table>
-      <thead><tr><th>Sigla</th><th>Società</th><th>Verifiche</th><th>Prossima azione</th><th>770</th><th>Redditi e IRAP</th></tr></thead>
+      <thead><tr><th>Sigla</th><th>Società</th><th>Incaricato</th><th>Prossima azione</th><th>770</th><th>Redditi e IRAP</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
@@ -3339,10 +3339,10 @@ const fh=n=>(Math.round(n*100)/100).toLocaleString("it-IT",{maximumFractionDigit
 const MESI=["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
 const GIORNI=["Domenica","Lunedì","Martedì","Mercoledì","Giovedì","Venerdì","Sabato"];
 const OBJ=8,BACK=14;
-// attività del timesheet (escluse "Predisposizione tools di lavoro" e "ReCognita Lab")
+// attività del timesheet (escluse "Predisposizione tools di lavoro" e "Recognita Lab")
 const ATT=[
-  {k:"a:form",nome:"FORMAZIONE RECOGNITA",lbl:"Formazione ReCognita"},
-  {k:"a:formlab",nome:"FORMAZIONE RECOGNITA LAB",lbl:"Formazione ReCognita Lab"},
+  {k:"a:form",nome:"FORMAZIONE RECOGNITA",lbl:"Formazione Recognita"},
+  {k:"a:formlab",nome:"FORMAZIONE RECOGNITA LAB",lbl:"Formazione Recognita Lab"},
   {k:"a:ferie",nome:"FERIE - PERMESSI - EX-FESTIVITA'",lbl:"Ferie, permessi, ex festività"},
   {k:"a:fest",nome:"FESTIVITA'",lbl:"Festività"},
   {k:"a:tni",nome:"TEMPI NON IMPUTABILI",lbl:"Tempi non imputabili"}];
@@ -3961,7 +3961,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="11/12/2026 12:03";
+const VERSIONE="11/12/2026 12:18";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
