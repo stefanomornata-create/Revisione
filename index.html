@@ -97,6 +97,8 @@ legend{font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:
 .step{display:grid;grid-template-columns:22px 1fr 150px;gap:10px;align-items:center;grid-column:1/-1}
 .step .dot{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);margin-left:3px}
 .step.on .dot{background:var(--accent);border-color:var(--accent)}
+.step .dot.di{border-radius:2px;transform:rotate(45deg) scale(.85)}
+.step.on .dot.di{background:var(--warn);border-color:var(--warn)}
 .step label{font-size:13.5px}
 .hist{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
 .step .lsub{display:block;font-size:11.5px;color:var(--muted);margin-top:1px}
@@ -592,6 +594,7 @@ function lattRows(c,y,e){const m=c.lattMod,stop=lattStop(c,y,e);
       <button type="button" class="btn ghost sm" data-lg="1" ${stop||lattBusy||(lattAsk&&lattAsk.id===c.id)?"disabled":""}>${e.lattGen?"Rigenera":"Genera"}</button></div>
     ${lattAsk&&lattAsk.id===c.id?lattAskBox(c,y,e):""}`:""}
     <div class="step ${e.lattInv?"on":""}"><span class="dot"></span><label for="e_lattInv">Lettera inviata${m?"":`<small class="lsub">${ml}</small>`}</label><input type="date" id="e_lattInv" data-e="lattInv" value="${e.lattInv||""}"></div>
+    <div class="step ${e.lattSol?"on":""}"><span class="dot di"></span><label for="e_lattSol">Sollecito lettera</label><input type="date" id="e_lattSol" data-e="lattSol" value="${e.lattSol||""}" ${!e.lattInv||e.lattRic&&!e.lattSol?"disabled":""}></div>
     <div class="step ${e.lattRic?"on":""}"><span class="dot"></span><label for="e_lattRic">Lettera ricevuta firmata</label><label class="chk"><input type="checkbox" id="e_lattRic" data-ed="lattRic" ${e.lattRic?"checked":""}> Fatto</label></div>
     ${lattMsg.t&&lattMsg.id===c.id?`<div class="lmsg">${esc(lattMsg.t)}</div>`:""}`;}
 function lattSay(t,id){lattMsg={id,t};if(openId===id)openDrawer(id);clearTimeout(lattSay.t);lattSay.t=setTimeout(()=>{lattMsg={id:0,t:""};if(openId===id)openDrawer(id);},8000);}
@@ -1845,7 +1848,7 @@ APP.sec.dichiarativi.agenda=()=>{const T=[],plus=(s,n)=>new Date(pd(s).getTime()
 <script>(function(root){
 let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return;c.nome=a.nome;TIPO(c,a);const e=AX(a);
   if(!SEEDED){if(c.lead&&e.leadDef===undefined)e.leadDef=true;if(c.rel&&!e.relazione&&new Date(c.rel)<=TODAY)e.relazione=c.rel;}
-  c.lead=!!e.leadDef;c.rel=e.relazione||null;c.lInv=e.lattInv||"";c.lRic=e.lattRic||"";
+  c.lead=!!e.leadDef;c.rel=e.relazione||null;c.lInv=e.lattInv||"";c.lSol=e.lattSol||"";c.lRic=e.lattRic||"";
   const L=((APP.data||{}).lead||{})[c.sigla],p2=n=>String(n).padStart(2,"0"),cd=p2(a.giorno||31)+"-"+p2(a.mese||12);
   const ld=L&&L.lead?(String(L.lead[3]).length<=2?"31-"+p2(L.lead[3]):String(L.lead[3])):"";
   c.prov=!!(e.leadProv||e.leadDef||(L&&+L.lead[0]===(TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1)&&ld===cd));
@@ -1853,7 +1856,7 @@ let SEEDED=0;function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(!a)return
   c.circ={pec1:!!(ci&&ci.p1.pec),pec2:!!(ci&&(ci.noP2||ci.p2.pec)),off:!ci||!ci.attiva};sync(c);if(c.circ.off)c.pre["1.10"]=2;});SEEDED=1;}
 
 const PERSONE=["Nicolò","Giada","Andrea"];
-const TERMINE_MESI=2, AVVISO=30, URGENTE=15, LETT_SOL=7;
+const TERMINE_MESI=2, AVVISO=30, URGENTE=15, LETT_SOL=14, LETT_SOL2=14; // lettera di attestazione: avviso 14 giorni dopo l'invio, poi 14 dopo l'ultimo sollecito (come i Dichiarativi)
 const PRE=[["1.1","Accettazione / mantenimento"],["1.2","Indipendenza"],["1.3.1","Significatività preliminare"],["1.4","Strategia generale"],["1.5","Comprensione società"],["1.6","Rischio di frode"],["1.7","Rischio di revisione"],["1.8.1","Controllo interno"],["1.8.2","TOC"],["1.9","Strategia e piano di revisione"],["1.10","Circolarizzazioni"],["1.14.1","Continuità aziendale prel."],["1.17.1","Punto audit e CC prel."],["1.18.1","Analytical review prel."]];
 const FIN=[["1.3.2","Significatività finale"],["1.7.4","Rischio di revisione rivisto"],["1.11","Parti correlate"],["1.12","Lettera di attestazione"],["1.13","Eventi successivi"],["1.14.2","Continuità aziendale finale"],["1.15","Riepilogo errori"],["1.16","Relazione di revisione"],["1.17.2","Punto audit e CC final"],["1.18.2","Analytical review finale"]];
 const DAY=864e5;
@@ -1940,7 +1943,7 @@ function phase(c,key,list,title,who,whoKey){
     ${key==="pre"?`<label class="chk" style="grid-column:1/-1"><input type="checkbox" id="toc" data-toc="1" ${c.toc?"checked":""}> TOC</label>`:""}
     <div class="chips">${list.filter(([k])=>!(k==="1.8.2"&&!c.toc)).map(([k,l])=>k==="1.12"||k==="1.16"
       ?`<div class="chipc auto" data-s="${o[k]}" title="Dall'anagrafica"><span class="k">${k}</span><span>${l}<br><small>${k==="1.12"
-        ?(c.lRic?"ricevuta il "+dd(pd(c.lRic)):c.lInv?"inviata il "+dd(pd(c.lInv)):"lettera da inviare")
+        ?(c.lRic?"ricevuta il "+dd(pd(c.lRic)):c.lInv?"inviata il "+dd(pd(c.lInv))+(c.lSol?" · sollecitata il "+dd(pd(c.lSol)):""):"lettera da inviare")
         :(relOk(c)?"relazione del "+dd(pd(c.rel)):c.rel?"relazione prevista il "+dd(pd(c.rel)):"data relazione in anagrafica")}</small></span></div>`
       :k==="1.10"
       ?`<div class="chipc auto" data-s="${o[k]}" title="Da Circolarizzazioni: PEC I parte ${c.circ.pec1?"inviate":"da inviare"}, II parte ${c.circ.pec2?"inviate":"da inviare"}"><span class="k">${k}</span><span>${l}<br><small>${o[k]?"PEC I e II parte inviate":"PEC "+(c.circ.pec1?"II parte":"I e II parte")+" da inviare"}</small></span></div>`
@@ -1976,7 +1979,7 @@ APP.sec['general']={render:()=>render()};
 APP.sec.general.agenda=()=>{const T=[],act=clients.filter(c=>c.attiva);let done=0;
   act.forEach(c=>{const i=info(c),pc=complete(c.pre),fc=complete(c.fin),dl=deadline(c);
     const add=o=>T.push(Object.assign({id:c.id,sigla:c.sigla,nome:c.nome},o)),who=pc?c.fc:c.pc;
-    if(c.lInv&&!c.lRic){const ds=pd(c.lInv);ds.setDate(ds.getDate()+LETT_SOL);add({txt:"Sollecitare lettera di attestazione",cls:"warn",d:ds,sym:"r",fut:ds>TODAY?1:0});}
+    if(c.lInv&&!c.lRic){const ds=pd(c.lSol||c.lInv);ds.setDate(ds.getDate()+(c.lSol?LETT_SOL2:LETT_SOL));add({txt:"Sollecitare lettera di attestazione",cls:"warn",d:ds,sym:"r",fut:ds>TODAY?1:0});}
     if(pc&&fc){done++;return;}
     if(i.key==="scad"||i.key==="vic")add({txt:pc?"Completare final":"Completare preliminary e final",cls:i.cls,d:dl,sym:"s",who});
     else if(i.key==="pre")add({txt:i.txt,cls:"warn",d:null,sym:"s",who:c.pc});
@@ -3965,7 +3968,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="11/12/2026 12:25";
+const VERSIONE="11/12/2026 12:31";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
