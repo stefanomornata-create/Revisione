@@ -275,6 +275,7 @@ APP.logout=()=>{tok=null;try{localStorage.removeItem(TOK);}catch(e){}status("off
 if(!valid())loadGis().catch(()=>{});
 let fileId=null,busy=false,again=false,lastOk=null;
 async function api(url,opt){const r=await fetch(url,Object.assign({},opt,{headers:Object.assign({Authorization:"Bearer "+tok.t},(opt||{}).headers||{})}));
+  if(r.status===403){let j=null;try{j=await r.clone().json();}catch(e){}if(/rateLimit|quota|usageLimits|backendError/i.test(JSON.stringify((j&&j.error)||"")))throw new Error("Drive: troppe richieste, riprova tra poco");}
   if(r.status===401||r.status===403){tok=null;try{localStorage.removeItem(TOK);}catch(e){}throw Object.assign(new Error("auth"),{auth:1});}
   if(!r.ok)throw new Error("Drive "+r.status);return r;}
 APP.sync=async(first)=>{
@@ -485,15 +486,9 @@ const TIPI=["Diretto","Ausiliario","Volontaria"];
 const PARTNER=["MA","RD","SA"];
 const STEPS=[["bdv","Ultimo aggiornamento bilancio di verifica","data"],["leadProv","Lead al 31/12 o fine esercizio provvisorio","spunta"],["leadDef","Lead definitivo","spunta"],["xbrl","Spunta XBRL definitivo","spunta"],["assemblea","Data assemblea","data"],["relazione","Data relazione","data"]];
 
-// dati dal foglio WIP: [sigla, società, settore, mese chiusura, incarico, origine, partner, contatto, ultimo esercizio mandato, collegio, data relazione esercizio precedente]
-const RAW=[];
 const lastDay=(y,m)=>new Date(y,m,0).getDate();
-let clients=RAW.map((r,i)=>({id:i+1,sigla:r[0],nome:r[1],settore:r[2],giorno:lastDay(2026,r[3]),mese:r[3],tipo:r[4],origine:r[5],partner:r[6],esterno:"",
-  viaPartner:r[7]==="Massimo",contatto:r[7]==="Massimo"?"":r[7],
-  ultimoEs:r[8],collegio:r[9],attivo:true,note:"",
-  esercizi:{} }));
-
-clients=Object.keys(APP.data.ana).map(u=>({uid:u,esercizi:{}}));APP.track("anagrafica",clients);
+let clients=Object.keys(APP.data.ana).map(u=>({uid:u,esercizi:{}}));APP.track("anagrafica",clients);
+clients.forEach(c=>{if(typeof c.mese==="string"&&c.mese!=="")c.mese=+c.mese;}); // mese salvato come testo dal menu: sempre numero
 clients.sort((a,b)=>String(a.nome||"").localeCompare(String(b.nome||""),"it"));clients.forEach((c,i)=>c.id=i+1);
 function ex(c,y){return c.esercizi[y]||(c.esercizi[y]={});}
 
@@ -546,7 +541,7 @@ function _render(){
     if(st.tipo!=="Tutti"&&c.tipo!==st.tipo)return false;
     if(st.partner==="-"&&c.partner)return false;
     if(st.partner&&st.partner!=="-"&&c.partner!==st.partner)return false;
-    if(st.mand&&mandato(c).rem>0)return false;
+    if(st.mand&&(!c.ultimoEs||mandato(c).rem>0))return false;
     if(st.q&&!(`${c.nome} ${c.sigla} ${c.viaPartner?"partner":c.contatto}`.toLowerCase().includes(st.q)))return false;
     return true;});
   $("rows").innerHTML=list.map(c=>{
@@ -678,6 +673,7 @@ $("dBody").addEventListener("change",ev=>{
   const t=ev.target,c=clients.find(x=>x.id===openId);if(!c||t.dataset.la)return;
   let v=t.type==="checkbox"?t.checked:t.dataset.bool?t.value==="1":t.value;
   if(t.type==="number")v=t.value===""?null:+t.value;
+  if(t.dataset.k==="mese")v=+v;
   if(t.dataset.k){c[t.dataset.k]=v; if(t.dataset.k==="sigla")c.sigla=String(v).toUpperCase();}
   if(t.dataset.e){ex(c,esYear(c))[t.dataset.e]=v;}
   if(t.dataset.ed){ex(c,esYear(c))[t.dataset.ed]=t.checked?isoT():"";}
@@ -805,7 +801,7 @@ const PERSONE=["Nicolò","Giada","Andrea"];
 const REGOLE={avvioDopo:1,avvioTermine:15,sollecitoFirmate:15,sollecitoTerzi:15,sollecitoPartitari:10};
 // tipo: d = data, c = spunta, s = sollecito (spunta)
 const P1=[["inv","Invio file e format al cliente","d","inv"],["solF","Sollecito lettere firmate","s","solF"],["firm","Lettere firmate ricevute","c"],["pec","Invio PEC","d"],["sol","Sollecito","s"]];
-const P2=[["ric","Richiesta partitari","d","ric"],["part","Partitari ricevuti","c"],["sel","Selezione statistica","c"],["inv","Invio file e format al cliente","d","inv"],["solF","Sollecito lettere firmate","s","solF"],["firm","Lettere firmate ricevute","c"],["pec","Invio PEC","d"],["sol","Sollecito","s"]];
+const P2=[["ric","Richiesta partitari","d","ric"],["solP","Sollecito partitari","s"],["part","Partitari ricevuti","c"],["sel","Selezione statistica","c"],["inv","Invio file e format al cliente","d","inv"],["solF","Sollecito lettere firmate","s","solF"],["firm","Lettere firmate ricevute","c"],["pec","Invio PEC","d"],["sol","Sollecito","s"]];
 const F1=["Banche","Legali","Fiscalista","Consulente del lavoro","Assicurazioni","Assicurazione crediti","Mutui e finanziamenti","Leasing","Factor","Recupero crediti"];
 const F2=["Clienti","Clienti (inglese)","Fornitori","Fornitori (inglese)","Agenti","Agenti (inglese)","Depositari","Depositari (inglese)","Infragruppo","Infragruppo (inglese)"];
 
@@ -818,11 +814,8 @@ const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&g
 
 const FLT=a=>true,TUP=a=>[a.sigla,a.nome,a.mese,a.tipo];
 const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
-const EX={};
-const ON_AUS=[]; // ausiliario attivato a mano, come esempio
-const mk=p=>Object.assign({inc:"",r:[0,0,0]},p||{});
-const MK=(([s,n,m,t],i)=>{const e=EX[s]||{};return{id:i+1,sigla:s,nome:n,mese:m,tipo:t,
-  attiva:t==="Diretto"||ON_AUS.includes(s),bdv:e.bdv||"",p1:mk(e.p1),p2:mk(e.p2),note:""};});
+const mk=()=>({inc:"",r:[0,0,0]});
+const MK=(([s,n,m,t],i)=>({id:i+1,sigla:s,nome:n,mese:m,tipo:t,attiva:t==="Diretto",bdv:"",p1:mk(),p2:mk(),note:""}));
 let clients=CL.map(MK);APP.track('circolarizzazioni',clients);
 
 const seasonYear=x=>x.getMonth()>=8?x.getFullYear():x.getFullYear()-1;
@@ -852,7 +845,7 @@ function action(c){
   if(c.noP2) return {key:"",txt:"Completata",cls:"ok"};
   const bdvOk=c.bdv&&d(c.bdv)>=closing(c);
   if(!b.ric) return bdvOk?{key:"partitari",txt:"Richiedere partitari",cls:"crit"}:{key:"",txt:"Attesa bilancio di verifica",cls:"neu"};
-  if(!b.part) return days(b.ric)>=REGOLE.sollecitoPartitari?{key:"solPart",txt:"Sollecitare partitari",cls:"crit"}:{key:"",txt:"Attesa partitari",cls:"neu"};
+  if(!b.part) return !b.solP&&days(b.ric)>=REGOLE.sollecitoPartitari?{key:"solPart",txt:"Sollecitare partitari",cls:"crit"}:{key:"",txt:"Attesa partitari",cls:"neu"};
   if(!b.sel) return {key:"sel",txt:"Fare selezione",cls:"warn"};
   if(!b.inv) return {key:"inv2",txt:"Inviare file e format II parte",cls:"warn"};
   const r2=phase(b,"II parte"); if(r2) return r2;
@@ -1000,7 +993,7 @@ APP.sec.circolarizzazioni.agenda=()=>{const T=[],ds=v=>typeof v==="string"&&/^\d
     if(!a.inv)add({txt:"Avviare I parte",d:new Date(cl.getFullYear(),cl.getMonth(),cl.getDate()+REGOLE.avvioDopo),sym:"d",fut:1});
     else if(p.inv&&!p.firm&&!p.solF)add({txt:`Sollecitare lettere firmate ${pn}`,d:plus(p.inv,REGOLE.sollecitoFirmate),sym:"r",fut:1});
     else if(p.pec&&!complete(p))add({txt:`Sollecitare terzi ${pn}`,d:plus(p.pec,REGOLE.sollecitoTerzi),sym:"r",fut:1,who:p.inc});
-    else if(part==="p2"&&b.ric&&!b.part)add({txt:"Sollecitare partitari",d:plus(b.ric,REGOLE.sollecitoPartitari),sym:"r",fut:1});});
+    else if(part==="p2"&&b.ric&&!b.part&&!b.solP)add({txt:"Sollecitare partitari",d:plus(b.ric,REGOLE.sollecitoPartitari),sym:"r",fut:1});});
   return {T:T.filter(t=>!t.fut||t.d),prog:[done,act.length]};};
 APP.sec.circolarizzazioni.parts=()=>{const a=clients.filter(c=>c.attiva);
   return [["I parte",a.filter(c=>complete(c.p1)).length,a.length],["II parte",a.filter(c=>c.noP2||complete(c.p2)).length,a.length]];};
@@ -1058,6 +1051,8 @@ APP.sec.circolarizzazioni.parts=()=>{const a=clients.filter(c=>c.attiva);
 #sec-controlli .vtab td.ck{text-align:center;width:70px}
 #sec-controlli .vtab .why{font-size:11.5px;color:var(--crit)}
 #sec-controlli .prof{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+#sec-controlli .pill .xd{border:0;background:none;padding:0 0 0 6px;margin:0;font:inherit;color:inherit;cursor:pointer;opacity:.7}
+#sec-controlli .pill .xd:hover{opacity:1;color:var(--crit)}
 #sec-controlli .mailbox{grid-column:1/-1;display:flex;flex-direction:column;gap:8px}
 #sec-controlli .mailbox textarea{font-family:var(--f-body);font-size:13px;min-height:220px}
 #sec-controlli .doc.fut .t,#sec-controlli .doc.fut .n{color:var(--muted)}
@@ -1146,7 +1141,7 @@ function catalog(c,r){
   // esercizio non solare: il trimestre IVA che contiene l'apertura è già stato chiesto l'anno prima,
   // richiesta 1: dal trimestre successivo fino a quello prima della chiusura; richiesta 2: il trimestre che contiene la chiusura
   const qEnd=x=>endOfMonth(x.getFullYear(),Math.floor(x.getMonth()/3)*3+2);
-  const lq=c.mese===12?ivaQuarters(R.from,R.to):(r===1?ivaQuarters(new Date(qEnd(P.O).getTime()+DAY),new Date(qEnd(P.C).getTime()-DAY)):ivaQuarters(qEnd(P.C),qEnd(P.C)));
+  const lq=+c.mese===12?ivaQuarters(R.from,R.to):(r===1?ivaQuarters(new Date(qEnd(P.O).getTime()+DAY),new Date(qEnd(P.C).getTime()-DAY)):ivaQuarters(qEnd(P.C),qEnd(P.C)));
   lq.forEach(([q,y])=>L.push([`lipe${q}_${y}`,`Comunicazione IVA ${QN[q]} trimestre ${y}`,"CC7·CC8","completa di ricevuta di invio"]));
   if(r===1)L.push(["dich",`Dichiarazione IVA ${R.to.getFullYear()-1}`,"CC7·CC8","completa di ricevuta di invio"]);
   L.push(["ric","Riconciliazioni bancarie","CC9",`al ${end}`]);
@@ -1169,14 +1164,10 @@ const solBase=(c,r)=>{const q=c["r"+r],dp=q.dopo||{};return missOf(c,r).map(k=>d
 
 const FLT=a=>true,TUP=a=>[a.sigla,a.nome,a.tipo];
 const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
-const MAILS={};
 const ALL=["CC3","CC4","CC5","CC6","CC7","CC8","CC9"];
-const R=(sent,chk,miss,sol)=>({sent,chk:chk||null,miss:miss||[],sol:sol||null,nm:{}});
-const EX={};
-const NOTE_EX={};
-const MK=(([s,n,t],i)=>{const e=EX[s]||{};return{id:i+1,sigla:s,nome:n,tipo:t,mese:(A(s)||{}).mese||12,attiva:t==="Diretto",
-  coll:e.coll||"",canale:e.mail?"mail":"portale",contatto:MAILS[s]||"",escl:e.escl||[],extra:[],
-  r1:Object.assign(e.r1||R(null),{nm:(NOTE_EX[s]||{})[1]||{}}),r2:Object.assign(e.r2||R(null),{nm:(NOTE_EX[s]||{})[2]||{}}),v:{1:[...(e.v1||[])],2:[...(e.v2||[])]},note:""};});
+const R=()=>({sent:null,chk:null,miss:[],sol:null,nm:{}});
+const MK=(([s,n,t],i)=>({id:i+1,sigla:s,nome:n,tipo:t,mese:+(A(s)||{}).mese||12,attiva:t==="Diretto",
+  coll:"",canale:"portale",contatto:"",escl:[],extra:[],r1:R(),r2:R(),v:{1:[],2:[]},note:""}));
 let clients=CL.map(MK);APP.track('controlli',clients);
 
 // stato di una verifica per richiesta
@@ -1265,11 +1256,12 @@ $("rows").onkeydown=e=>{if(e.key==="Enter"){const tr=e.target.closest("tr[data-i
 
 // ---- scheda ----
 let openId=null,tab="1",mailOpen=null;
+const mailTo=c=>String(c.contatto||"").split(/[;,\s]+/).filter(x=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
 function mailText(c,r,soll){
   const P=periods(c),Rp=P["r"+r],q=c["r"+r];
   const mo=missOf(c,r),ds=catalog(c,r).filter(d=>soll&&rcv(q)?mo.includes(d[0]):!isFut(c,r,d[0]));
   const per=`dal ${dd(Rp.from)} al ${dd(Rp.to)}`;
-  return `A: ${c.contatto||"(contatto mancante in anagrafica)"}\nOggetto: ${c.nome} - ${soll?"sollecito ":""}documenti per le verifiche periodiche ${per}\n\nBuongiorno,\n\n${soll?"non abbiamo ancora ricevuto i seguenti documenti, necessari per completare le verifiche periodiche relative al periodo "+per+":":"per lo svolgimento delle verifiche periodiche relative al periodo "+per+", vi chiediamo di inviarci i seguenti documenti:"}\n\n${ds.map(d=>{const n=soll&&q.nm[d[0]];return `- ${d[1]}${n?": "+n:d[3]?": "+d[3]:""}`;}).join("\n")}\n\nGrazie e cordiali saluti`;
+  return `A: ${mailTo(c).join("; ")}\nOggetto: ${c.nome} - ${soll?"sollecito ":""}documenti per le verifiche periodiche ${per}\n\nBuongiorno,\n\n${soll?"non abbiamo ancora ricevuto i seguenti documenti, necessari per completare le verifiche periodiche relative al periodo "+per+":":"per lo svolgimento delle verifiche periodiche relative al periodo "+per+", vi chiediamo di inviarci i seguenti documenti:"}\n\n${ds.map(d=>{const n=soll&&q.nm[d[0]];return `- ${d[1]}${n?": "+n:d[3]?": "+d[3]:""}`;}).join("\n")}\n\nGrazie e cordiali saluti`;
 }
 function reqBlock(c,r){
   const P=periods(c),Rp=P["r"+r],q=c["r"+r],ds=catalog(c,r),mi=missOf(c,r).length;
@@ -1281,9 +1273,9 @@ function reqBlock(c,r){
     <div class="row2">
       ${q.sent?(q.chk?`<span class="pill ${mi?"crit":"ok"}">${mi?mi+" mancanti":"Documenti completi"}</span>`
         :`<button type="button" class="btn" data-ok="${r}">Documenti completi</button><span class="na">oppure tocca "manca" sui documenti non arrivati</span>`):""}
-      ${c.canale==="mail"?`<button type="button" class="btn ghost" data-mail="${r}:0">Mail richiesta</button>${mi||(q.sent&&!rcv(q))?`<button type="button" class="btn ghost" data-mail="${r}:1">Mail sollecito</button>`:""}`:""}
+      ${c.canale==="mail"&&!mailTo(c).length?`<span class="na">nessuna mail in anagrafica</span>`:""}${c.canale==="mail"&&mailTo(c).length?`<button type="button" class="btn ghost" data-mail="${r}:0">Mail richiesta</button>${mi||(q.sent&&!rcv(q))?`<button type="button" class="btn ghost" data-mail="${r}:1">Mail sollecito</button>`:""}`:""}
     </div>
-    ${mailOpen&&mailOpen.startsWith(r+":")?`<div class="mailbox"><textarea id="mailtxt" readonly>${esc(mailText(c,r,mailOpen.endsWith(":1")))}</textarea><div class="row2"><button type="button" class="btn" data-out="1">Apri in Outlook</button><button type="button" class="btn ghost" data-copy="1">Copia testo</button><span class="na" id="copied"></span></div></div>`:""}
+    ${mailOpen&&mailOpen.startsWith(r+":")&&mailTo(c).length?`<div class="mailbox"><textarea id="mailtxt" readonly>${esc(mailText(c,r,mailOpen.endsWith(":1")))}</textarea><div class="row2"><button type="button" class="btn" data-out="1">Apri in Outlook</button><button type="button" class="btn ghost" data-copy="1">Copia testo</button><span class="na" id="copied"></span></div></div>`:""}
     <div class="docs">${ds.map(d=>{const fu=isFut(c,r,d[0]),pe=!fu&&q.sent&&isPend(c,r,d[0]),m=!fu&&!pe&&q.miss.includes(d[0]),du=dueOf(c,r,d[0]);
       return `<div class="doc ${m?"m":""}${fu?" fut":""}"><div><div class="t">${esc(d[1])}${d[2]?`<span class="cc">${d[2]}</span>`:""}</div><div class="n">${esc(d[3])}${du?` · scadenza ${dd(du).slice(0,5)}`:""}</div></div>
       ${fu?`<span class="futp">da chiedere dal ${dd(new Date(du.getTime()+DAY)).slice(0,5)}</span>`:pe?`<span class="pend"><span class="pill warn">da richiedere</span><button type="button" class="mbtn" data-dopo="${r}:${d[0]}:ok">Ricevuto</button><button type="button" class="mbtn" data-dopo="${r}:${d[0]}:m">Manca</button></span>`
@@ -1301,7 +1293,7 @@ function profBlock(c){
   const base=[["bdv","Bilancio di verifica"],["ass","Libro assemblee"],["cda","Libro CDA"],["gio","Libro giornale"],["inv","Libro inventari"],["iva","Registri IVA"],["lul","LUL"],["ces","Registro beni ammortizzabili"],["f24","F24"],["rimb","Istanze di rimborso"],["sch","Schede contabili"],["lipe","Comunicazioni IVA"],["dich","Dichiarazione IVA"],["ric","Riconciliazioni bancarie"]];
   return `<fieldset><legend>Documenti richiesti al cliente</legend><div class="prof">${base.map(([k,l])=>`<label class="chk"><input type="checkbox" id="p_${k}" data-p="${k}" ${c.escl.includes(k)?"":"checked"}> ${l}</label>`).join("")}</div>
   <div class="row2"><input id="xname" placeholder="Altro documento" style="flex:1 1 180px"><select id="xcc">${["",...ALL].map(x=>`<option>${x}</option>`).join("")}</select><button type="button" class="btn ghost" data-addx="1">Aggiungi</button></div>
-  ${c.extra.length?`<div class="row2">${c.extra.map(e=>`<span class="pill neu">${esc(e.nome)}${e.cc?" · "+e.cc:""}</span>`).join("")}</div>`:""}</fieldset>`;
+  ${c.extra.length?`<div class="row2">${c.extra.map((e,i)=>`<span class="pill neu">${esc(e.nome)}${e.cc?" · "+e.cc:""}<button type="button" class="xd" data-delx="${i}" aria-label="Togli ${esc(e.nome)}">×</button></span>`).join("")}</div>`:""}</fieldset>`;
 }
 function openDrawer(id){
   if(openId!==id){tab="1";mailOpen=null;}
@@ -1339,6 +1331,11 @@ $("dBody").addEventListener("click",ev=>{const c=cur();if(!c)return;const b=ev.t
   if(b.dataset.mail){mailOpen=mailOpen===b.dataset.mail?null:b.dataset.mail;refresh();return;}
   if(b.dataset.out){OUTLOOK($("mailtxt").value);const [r,k]=mailOpen.split(":");const q=c["r"+r];if(k==="0"&&!q.sent)q.sent=ISO();if(k==="1"&&!q.sol)q.sol=ISO();mailOpen=null;refresh();return;}
   if(b.dataset.copy){const t=$("mailtxt");navigator.clipboard.writeText(t.value).then(()=>$("copied").textContent="Copiato").catch(()=>{t.select();$("copied").textContent="Testo selezionato";});return;}
+  if(b.dataset.delx!==undefined){const i=+b.dataset.delx;c.extra.splice(i,1);
+    // i codici x<n> dei documenti successivi scalano di uno: si aggiornano mancanti, note e richieste dopo la scadenza
+    const mv=k=>{const m=/^x(\d+)$/.exec(k);if(!m)return k;const n=+m[1];return n===i?null:n>i?"x"+(n-1):k;};
+    [c.r1,c.r2].forEach(q=>{q.miss=q.miss.map(mv).filter(Boolean);["nm","dopo"].forEach(f=>{if(!q[f])return;const o={};Object.keys(q[f]).forEach(k=>{const k2=mv(k);if(k2)o[k2]=q[f][k];});q[f]=o;});});
+    refresh();return;}
   if(b.dataset.addx){const n=$("xname").value.trim();if(!n)return;c.extra.push({nome:n,cc:$("xcc").value,nota:""});refresh();return;}
 });
 function closeDrawer(){$("drawerBox").hidden=true;openId=null;}
@@ -1485,11 +1482,9 @@ function blocchi(c){
 }
 const FLT=a=>true,TUP=a=>[a.sigla,a.nome,a.tipo];
 const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
-const MAIL={};
-const B=(ric,got,o)=>Object.assign({ric:ric||null,got:got||[],sol:null,ver:null,esito:null,firm:null},o||{});
-const EX={};
-const MK=(([s,n,t],i)=>{const e=EX[s]||{};return{id:i+1,sigla:s,nome:n,tipo:t,mese:(A(s)||{}).mese||12,attiva:t==="Diretto",
-  coll:e.coll||"",contatto:MAIL[s]||"",nd:e.nd||[],"770":e.b770||B(),"ri":e.bri||B(),note:""};});
+const B=()=>({ric:null,got:[],sol:null,ver:null,esito:null,firm:null});
+const MK=(([s,n,t],i)=>({id:i+1,sigla:s,nome:n,tipo:t,mese:+(A(s)||{}).mese||12,attiva:t==="Diretto",
+  coll:"",contatto:"",nd:[],"770":B(),"ri":B(),note:""}));
 let clients=CL.map(MK);APP.track('dichiarativi',clients);
 
 const need=(c,k)=>MOD[k].filter(([m])=>!c.nd.includes(m));
@@ -1622,7 +1617,7 @@ function letText(c,ks){
   const bl=blocchi(c),nm=k=>k==="770"?`Modello 770/${X}`:`Modello ${bl.ri.nome}`,ds=ks.map(k=>dd(pd(c[k].esito))),two=ks.length>1;
   const cosa=two?`firmate le lettere di attestazione relative al ${nm(ks[0])} e al ${nm(ks[1])}`:`firmata la lettera di attestazione relativa al ${nm(ks[0])}`;
   const quando=two&&ds[0]!==ds[1]?`rispettivamente il ${ds[0]} e il ${ds[1]}`:`il ${ds[0]}`;
-  return `A: ${c.contatto}\nOggetto: Sollecito - Lettera di attestazione dichiarativi ${X} - ${c.nome}\n\nBuongiorno,\nricordo di inoltrarci ${cosa}, che vi abbiamo inviato ${quando} e che trovate in allegato anche alla presente.\n\nGrazie\nSaluti`;
+  return `A: ${solTo(c).join("; ")}\nOggetto: Sollecito - Lettera di attestazione dichiarativi ${X} - ${c.nome}\n\nBuongiorno,\nricordo di inoltrarci ${cosa}, che vi abbiamo inviato ${quando} e che trovate in allegato anche alla presente.\n\nGrazie\nSaluti`;
 }
 const b64=s=>btoa(unescape(encodeURIComponent(s))),wrap=s=>s.replace(/.{1,76}/g,"$&\r\n");
 async function blob64(b){const u=new Uint8Array(await b.arrayBuffer());let s="";for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s);}
@@ -1683,7 +1678,7 @@ function mailText(c,ks,soll){
   const bl=blocchi(c),ogg=`${soll?"Sollecito - ":""}Dichiarativi ${X} redditi ${X-1} - ${c.nome}`;
   const corpo=soll?`Buongiorno,\nvi ricordo di inoltrarci i dichiarativi richiesti prima del loro invio, in modo da poter procedere con le nostre verifiche.\nI dichiarativi che risultano non ancora ricevuti sono:\n${elenco(c,ks,true)}`
     :`Buongiorno,\nla presente per richiedere copia dei dichiarativi sottoelencati (non appena disponibili) in modo da poter procedere alle opportune verifiche formali prima dell'invio all'Agenzia delle Entrate:\n${elenco(c,ks,false)}`;
-  return `A: ${c.contatto||"(contatto mancante in anagrafica)"}\nOggetto: ${ogg}\n\n${corpo}\n\nGrazie\n${soll?"Saluti":"Cordiali saluti"}`;
+  return `A: ${solTo(c).join("; ")}\nOggetto: ${ogg}\n\n${corpo}\n\nGrazie\n${soll?"Saluti":"Cordiali saluti"}`;
 }
 // ---- scheda ----
 let openId=null,mailOpen=null,toast=null,toastMsg="";
@@ -1718,8 +1713,8 @@ function openDrawer(id){
     <label class="f"><span>Incaricato verifiche</span><select id="coll" data-c="coll">${["",...PERSONE].map(p=>`<option ${c.coll===p?"selected":""}>${p}</option>`).join("")}</select></label>
     ${c.tipo!=="Diretto"?`<label class="f"><span>Richieste fatte da</span><input type="text" id="richDa" data-c="richDa" value="${esc(c.richDa||"")}" placeholder="${esc(((typeof A==="function"&&A(c.sigla))||{}).esterno||"Partner")}"></label>`:""}
     <div class="f"><span class="na">Modelli non dovuti</span><div class="prof" style="grid-template-columns:1fr">${[...MOD["770"],...MOD.ri].map(([mm,l])=>`<label class="chk"><input type="checkbox" id="nd_${mm}" data-nd="${mm}" ${c.nd.includes(mm)?"checked":""}> ${l}</label>`).join("")}</div></div>
-    <div class="row2">${daRich.length&&c.tipo==="Diretto"?`<button type="button" class="btn" data-mail="r">Mail richiesta${daRich.length===1?(daRich[0]==="770"?" 770":" Redditi/IRAP"):""}</button>`:""}${daSoll.length&&c.tipo==="Diretto"?`<button type="button" class="btn ghost" data-mail="s">Mail sollecito</button>`:""}</div>
-    ${mailOpen?`<div class="mailbox"><textarea id="mailtxt" readonly>${esc(mailText(c,mailOpen==="r"?daRich:daSoll,mailOpen==="s"))}</textarea><div class="row2"><button type="button" class="btn" data-out="1">Apri in Outlook</button><button type="button" class="btn ghost" data-copy="1">Copia testo</button><span class="na" id="copied"></span></div></div>`:""}
+    <div class="row2">${(daRich.length||daSoll.length)&&c.tipo==="Diretto"&&!solTo(c).length?`<span class="na">nessuna mail in anagrafica</span>`:""}${daRich.length&&c.tipo==="Diretto"&&solTo(c).length?`<button type="button" class="btn" data-mail="r">Mail richiesta${daRich.length===1?(daRich[0]==="770"?" 770":" Redditi/IRAP"):""}</button>`:""}${daSoll.length&&c.tipo==="Diretto"&&solTo(c).length?`<button type="button" class="btn ghost" data-mail="s">Mail sollecito</button>`:""}</div>
+    ${mailOpen&&solTo(c).length?`<div class="mailbox"><textarea id="mailtxt" readonly>${esc(mailText(c,mailOpen==="r"?daRich:daSoll,mailOpen==="s"))}</textarea><div class="row2"><button type="button" class="btn" data-out="1">Apri in Outlook</button><button type="button" class="btn ghost" data-copy="1">Copia testo</button><span class="na" id="copied"></span></div></div>`:""}
   </fieldset>${blockUI(c,"770")}${blockUI(c,"ri")}`:""}`;
   $("drawerBox").hidden=false;
 }
@@ -1869,13 +1864,9 @@ const addMonths=(x,n)=>{const r=new Date(x.getFullYear(),x.getMonth()+n,x.getDat
 
 const FLT=a=>true,TUP=a=>[a.sigla,a.nome,a.tipo];
 const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
-const EX={};
 // stato carte: 0 da fare, 1 fatta, 2 non applicabile
-const MK=(([s,n,t],i)=>{const e=EX[s]||{};
-  const pre={},fin={};PRE.forEach(([k],j)=>pre[k]=j<(e.p||0)?1:0);FIN.forEach(([k],j)=>fin[k]=j<(e.f||0)?1:0);
-  const toc=false; if(!toc)pre["1.8.2"]=2;
-  const circ={pec1:(e.p||0)>=5,pec2:(e.p||0)>=12};
-  return{id:i+1,sigla:s,nome:n,tipo:t,attiva:t==="Diretto",lead:!!e.lead,rel:e.rel||null,pc:e.pc||"",fc:e.fc||"",pre,fin,toc,circ,note:""};});
+const MK=(([s,n,t],i)=>{const pre={},fin={};PRE.forEach(([k])=>pre[k]=0);FIN.forEach(([k])=>fin[k]=0);pre["1.8.2"]=2;
+  return{id:i+1,sigla:s,nome:n,tipo:t,attiva:t==="Diretto",lead:false,rel:null,pc:"",fc:"",pre,fin,toc:false,circ:{pec1:false,pec2:false},note:""};});
 let clients=CL.map(MK);APP.track('general',clients);
 // 1.10 dipende dalla sezione Circolarizzazioni: fatta quando sono partite le PEC di entrambe le parti
 // 1.12 dall'anagrafica: fatta con la lettera di attestazione ricevuta firmata; 1.16: fatta dal giorno della data relazione
@@ -2097,15 +2088,9 @@ const X=seasonYear(TODAY);
 
 const FLT=a=>true,TUP=a=>[a.sigla,a.nome,a.tipo];
 const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
-const SC_IND="CEFHLMPRSTU", SC_HOLD="DFHLMPUVZ", SC_COMM="CEFHLPRSTU";
-const EX={};
 // stato area: 0 da fare (nessun tasto), 1 Fatto, 2 WIP, 3 N/A
-const CM={};
-const MK=(([s,n,t],i)=>{const e=EX[s]||{};const sc=e.scope||AREE.map(a=>a[0]).join("");const st={},nt={};
-  AREE.forEach(([k])=>{st[k]=sc.includes(k)?((e.done||"").includes(k)?1:0):3;});
-  Object.entries(e.hold||{}).forEach(([k,v])=>{st[k]=2;nt[k]=v;});
-  return{id:i+1,sigla:s,nome:n,tipo:t,attiva:t==="Diretto",coll:e.coll||"",st,nt,cm:Object.assign({},CM[s]||{}),
-    req:(e.req||[]).map(([d,txt,ok])=>({d,txt,ok})),note:""};});
+const MK=(([s,n,t],i)=>{const st={};AREE.forEach(([k])=>st[k]=0);
+  return{id:i+1,sigla:s,nome:n,tipo:t,attiva:t==="Diretto",coll:"",st,nt:{},cm:{},req:[],note:""};});
 let clients=CL.map(MK);APP.track('audit',clients);
 const eff=(c,k)=>LEGATE[k]&&c.st[k]!==3?c.st[LEGATE[k]]:c.st[k];
 function prog(c){const ks=AREE.map(a=>a[0]).filter(k=>eff(c,k)!==3);return {done:ks.filter(k=>eff(c,k)===1).length,hold:ks.filter(k=>eff(c,k)===2).length,tot:ks.length};}
@@ -2290,10 +2275,8 @@ const daysTo=s=>Math.round((pd(s)-TODAY)/DAY);
 
 const FLT=a=>a.tipo==="Diretto",TUP=a=>[a.sigla,a.nome,a.partner];
 const CL=APP.ana.filter(a=>a.sigla&&a.attivo!==false&&FLT(a)).map(TUP);
-const ADDR=new Proxy({},{get:(o,k)=>{const a=A(k);return a?a.nome:undefined;}});
-const EX={};
-const MK=(([s,n,p],i)=>{const e=EX[s];return{id:i+1,sigla:s,nome:n,partner:p,mese:12,inv:!!e,
-  prev:e?.prev||"",ric:"",prop:e?.prop||"",conf:e?.conf||"",ora:e?.ora||"",chi:e?.chi||"io",coll:e?.coll||"",fatto:false,note:""};});
+const MK=(([s,n,p],i)=>({id:i+1,sigla:s,nome:n,partner:p,mese:12,inv:false,
+  prev:"",ric:"",prop:"",conf:"",ora:"",chi:"io",coll:"",fatto:false,note:""}));
 let clients=CL.map(MK);APP.track('inventari',clients);
 
 const closing=c=>new Date(X,c.mese,0);
@@ -2314,13 +2297,6 @@ const GROUPS=[["ask","Chiedere la data","warn"],["conf","Date da confermare","wa
 const ui={q:"",na:false,group:""};
 const $=id=>root.querySelector('#'+CSS.escape(id));
 
-function gcal(c){
-  const d=c.conf.replace(/-/g,"");let dates;
-  if(c.ora){const [h,m]=c.ora.split(":").map(Number);const e=new Date(2000,0,1,h+4,m);dates=`${d}T${pad(h)}${pad(m)}00/${d}T${pad(e.getHours())}${pad(e.getMinutes())}00`;}
-  else{const n=pd(c.conf);n.setDate(n.getDate()+1);dates=`${d}/${n.getFullYear()}${pad(n.getMonth()+1)}${pad(n.getDate())}`;}
-  const p=new URLSearchParams({action:"TEMPLATE",text:`Inventario ${c.nome}`,dates,ctz:"Europe/Rome",details:`Inventario fisico di magazzino · esercizio al ${dd(closing(c))} · partecipa: ${chiTxt(c)}`,location:c.nome});
-  return "https://calendar.google.com/calendar/render?"+p.toString();
-}
 function render(){SYNC();APP.grow('inventari',clients,MK,FLT,TUP);_render();APP.persist();}
 function _render(){
   $("seasonLbl").textContent=`Stagione ${X}/${String(X+1).slice(2)}`;
@@ -2469,7 +2445,6 @@ APP.sec.inventari.agenda=()=>{const T=[],L=clients.filter(c=>c.inv);let done=0;
 <script>(function(root){
 function SYNC(){clients.forEach(c=>{const a=A(c.sigla);if(a)c.nome=a.nome;});}
 
-const CL=[];
 const KEYS=["immI","immM","immF","rim","cre","liq","rat","cap","pn","fon","deb","ratp","ric","vp","mat","ser","per","amm","one","fin","imp","ut","ccomm","dfin","dcomm","god","acc","onf"];
 const LEADS=APP.data.lead;
 
@@ -2544,7 +2519,7 @@ function render(){SYNC();rebuild();
   list.sort((a,b)=>{let x=col[2](a),y=col[2](b);if(x==null)return 1;if(y==null)return -1;
     return (typeof x==="string"?x.localeCompare(y):x-y)*(ui.sort==="sigla"||ui.sort==="nome"?ui.dir:-ui.dir);});
   $("rows").innerHTML=list.map(c=>{
-    if(c.miss)return `<tr class="miss" data-id="${c.id}"><td><span class="sigla">${c.sigla}</span></td><td>${esc(c.nome)}</td><td><span class="pill neu">mancante</span></td>${'<td class="r">—</td>'.repeat(8)}<td></td></tr>`;
+    if(c.miss)return `<tr class="miss" data-id="${c.id}"><td><span class="sigla">${c.sigla}</span></td><td>${esc(c.nome)}</td><td><span class="pill neu">mancante</span></td>${'<td class="r">—</td>'.repeat(7)}<td></td></tr>`;
     const a=c.cur,dr=dlt(a.ric,c.prv.ric);
     return `<tr data-id="${c.id}"><td><span class="sigla">${c.sigla}</span></td><td>${esc(c.nome)}</td>
     <td><span class="lead">${c.es}${c.mm!=="31-12"?" · "+c.mm.replace("-","/"):""} <span class="pill ${c.st==="def"?"ok":"warn"}">${c.st==="def"?"def":"provv"}</span></span></td>
@@ -2667,16 +2642,16 @@ $("reload").addEventListener("click",()=>$("leadIn").click());
 $("leadIn").addEventListener("change",async e=>{const fs=[...e.target.files];e.target.value="";if(!fs.length)return;
   loadMsg="Lettura in corso…";render();
   try{await loadXLSX();}catch(err){loadMsg=err.message;render();return;}
-  let n=0;const bad=[];const now=Date.now();
+  let n=0;const bad=[],chk=[];const now=Date.now();
   for(const f of fs){try{const wb=XLSX.read(await f.arrayBuffer(),{cellDates:true});const r=parseLead(XLSX,wb,f.name,f.lastModified);
       if(!r.sigla||!A(r.sigla)){const nn=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");const a=APP.ana.find(a=>a.sigla&&r.nome&&nn(a.nome)===nn(r.nome));if(a)r.sigla=a.sigla;}
       if(!r.sigla||!A(r.sigla))throw new Error("cliente non riconosciuto: rinomina il file come Lead_31-12_SIGLA_25_def");
       const old=LEADS[r.sigla];
       if(old&&+old.lead[0]>+r.lead[0]){bad.push(f.name+" (esercizio precedente a quello già caricato)");continue;}
-      LEADS[r.sigla]={lead:r.lead,y:r.y,q:r.q,nc:r.nc,_f:{lead:now,y:now,q:now,nc:now}};n++;if(r.nc)bad.push(f.name+" ("+r.nc+" conti non classificati nelle caposchede)");if(r.q.some(v=>Math.abs(v)>1))bad.push(f.name+" (bilancio di verifica non quadra)");}
+      LEADS[r.sigla]={lead:r.lead,y:r.y,q:r.q,nc:r.nc,_f:{lead:now,y:now,q:now,nc:now}};n++;if(r.nc)chk.push(f.name+" ("+r.nc+" conti non classificati nelle caposchede)");if(r.q.some(v=>Math.abs(v)>1))chk.push(f.name+" (bilancio di verifica non quadra)");}
     catch(err){bad.push(f.name+(err.message?" ("+err.message+")":""));}}
   if(n)APP.changed();
-  loadMsg=(n?`${n} Lead aggiornati`:"Nessun Lead aggiornato")+(bad.length?` · non letti: ${bad.join(", ")}`:"");render();
+  loadMsg=(n?`${n} Lead aggiornati`:"Nessun Lead aggiornato")+(chk.length?` · da controllare: ${chk.join(", ")}`:"")+(bad.length?` · non letti: ${bad.join(", ")}`:"");render();
   setTimeout(()=>{loadMsg="";render();},12000);});
 $("dClose").onclick=closeDrawer;$("scrim").onclick=closeDrawer;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("drawerBox").hidden)closeDrawer();});
@@ -3756,30 +3731,7 @@ APP.sec.ore={render:()=>render(),agenda,focus:id=>{if(/^\d{4}-\d\d-\d\d$/.test(i
 #sec-cruscotto .none{font-size:12.5px;color:var(--muted)}
 /* riquadri di destra allineati ai primi elenchi di sinistra (sotto il titolo del gruppo) */
 @media (min-width:861px){#sec-cruscotto .side{padding-top:25px}}
-/* scadenze fiscali */
-#sec-cruscotto .sct{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto}
-#sec-cruscotto .sct .r{display:contents}
-#sec-cruscotto .sct .r>span{padding:8px 16px 8px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;justify-content:center}
-#sec-cruscotto .sct .r>span:first-child{padding-left:14px}
-#sec-cruscotto .sct .r>span:last-child{padding-right:14px;align-items:flex-end;text-align:right}
-#sec-cruscotto .sct .r:last-child>span{border-bottom:0}
-#sec-cruscotto .sct .m{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
-#sec-cruscotto .sct .dt{font-family:var(--f-mono);font-size:13px}
-#sec-cruscotto .sct .dt s{color:var(--muted);font-size:11px}
-#sec-cruscotto .sct .nm{font-size:13.5px;font-weight:600}
-#sec-cruscotto .sct .rf{font-size:12.5px;color:var(--muted)}
-#sec-cruscotto .sct .w{font-family:var(--f-mono);font-size:12px;color:var(--muted);white-space:nowrap}
-#sec-cruscotto .sct .r.past>span{color:var(--muted)}#sec-cruscotto .sct .r.past .nm{font-weight:400}#sec-cruscotto .sct .r.past .w{color:var(--ok)}
-#sec-cruscotto .sct .r.next>span{background:var(--accent-soft)}#sec-cruscotto .sct .r.next .w{color:var(--accent);font-weight:600}
-#sec-cruscotto .sct .r.soon .w{color:var(--warn);font-weight:600}
-#sec-cruscotto .chipx{font-size:10px;letter-spacing:.04em;text-transform:uppercase;border-radius:4px;padding:0 5px;background:var(--warn-soft);color:var(--warn);margin-left:6px;vertical-align:1px}
 #sec-cruscotto .linkb{border:0;background:none;color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0;text-transform:none;letter-spacing:0}
-#sec-cruscotto .exfs{grid-template-columns:1fr}
-#sec-cruscotto .exr{display:grid;grid-template-columns:minmax(0,1fr) auto 34px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
-#sec-cruscotto .exr small{display:block;color:var(--muted);font-size:12px}
-#sec-cruscotto .exr .dd{font-family:var(--f-mono);font-size:12.5px;white-space:nowrap}
-#sec-cruscotto .exr .dd s{color:var(--muted);margin-right:6px}
-#sec-cruscotto .exf2{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px}
 #sec-cruscotto .x{border:0;background:none;color:var(--muted);font-size:18px;cursor:pointer;border-radius:6px;height:30px}
 #sec-cruscotto .x:hover{background:var(--crit-soft);color:var(--crit)}
 /* espansione dell'elenco dei prossimi giorni */
@@ -3787,24 +3739,6 @@ APP.sec.ore={render:()=>render(),agenda,focus:id=>{if(/^\d{4}-\d\d-\d\d$/.test(i
 #sec-cruscotto .more:hover{filter:brightness(.97)}
 #sec-cruscotto .more span{font-weight:400;color:var(--muted)}
 #sec-cruscotto .items .none0{display:block;padding:10px 14px;font-size:13px;color:var(--muted)}
-/* scadenze fiscali compatte nella colonna di destra (dal 28/10/2026) */
-#sec-cruscotto .fhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
-#sec-cruscotto .fhead h4{margin:0}
-#sec-cruscotto .fis{display:flex;flex-direction:column}
-#sec-cruscotto .fr{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:8px;align-items:baseline;padding:6px;margin:0 -6px;border-radius:6px;font-size:12.5px}
-#sec-cruscotto .fr .dt{font-family:var(--f-mono);font-size:12px}
-#sec-cruscotto .fr .nm{min-width:0;line-height:1.3}
-#sec-cruscotto .fr .nm small{display:block;color:var(--muted);font-size:11.5px;font-weight:400}
-#sec-cruscotto .fr .w{font-family:var(--f-mono);font-size:11.5px;color:var(--muted);white-space:nowrap}
-#sec-cruscotto .fr.next{background:var(--accent-soft)}
-#sec-cruscotto .fr.next .nm{font-weight:600}
-#sec-cruscotto .fr.next .w{color:var(--accent);font-weight:600}
-#sec-cruscotto .fr.soon .w{color:var(--warn);font-weight:600}
-#sec-cruscotto .fr.past{color:var(--muted)}
-#sec-cruscotto .fr.past .w{color:var(--ok)}
-#sec-cruscotto .fr .chipx{margin-left:5px}
-#sec-cruscotto .fy{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);padding:6px 0 2px;border-top:1px solid var(--line);margin-top:4px}
-@media (max-width:620px){#sec-cruscotto .sct{grid-template-columns:auto minmax(0,1fr) auto}#sec-cruscotto .sct .r>span.mcol{display:none}#sec-cruscotto .exf2{grid-template-columns:1fr}}
 @media (max-width:860px){#sec-cruscotto .agenda{grid-template-columns:1fr}}
 /* attività inserite a mano (27/11/2026) */
 #sec-cruscotto .item.td{background:color-mix(in srgb,var(--surface) 70%,var(--warn-soft))}
@@ -4027,7 +3961,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="02/12/2026 12:40";
+const VERSIONE="11/12/2026 12:03";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
@@ -4062,6 +3996,12 @@ else{
 }
 APP.persist();APP.ready=true;
 if(APP.hasToken())APP.sync(true);
+// le date dell'app sono calcolate all'apertura: al cambio di giorno si salva e si ricarica, ma non mentre si sta scrivendo
+function nuovoGiorno(){const n=new Date();if(n.getFullYear()===TODAY.getFullYear()&&n.getMonth()===TODAY.getMonth()&&n.getDate()===TODAY.getDate())return;
+  const a=document.activeElement;if(a&&(a.tagName==="TEXTAREA"||a.tagName==="INPUT"&&!/^(checkbox|radio|button|submit|file)$/.test(a.type))){if(!document.hidden)return;a.blur();}
+  APP.persist();APP.saveLocal();location.reload();}
+setInterval(nuovoGiorno,60000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)nuovoGiorno();});
 })();
 </script>
 <style>th.sortsoc{cursor:pointer;user-select:none}th.sortsoc:hover{color:var(--accent)}</style>
