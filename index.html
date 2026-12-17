@@ -440,7 +440,11 @@ function OUTLOOK(t){const L=t.split("\n");const to=(L[0]||"").replace(/^A:\s*/,"
   <p class="na" id="sMsg"></p>
 </div></div></section>
 <style>
-#sec-anagrafica table{min-width:860px}</style>
+#sec-anagrafica table{min-width:860px}
+#sec-anagrafica .cdel{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap}
+#sec-anagrafica .cdel small{font-size:12.5px;color:var(--muted)}
+#sec-anagrafica .btn.danger{border-color:var(--crit);color:var(--crit);background:transparent}
+#sec-anagrafica .btn.danger:disabled{opacity:.45;cursor:default}</style>
 <section id="sec-anagrafica" class="sec" hidden><span id="seasonLbl" hidden></span>
 
 
@@ -492,6 +496,7 @@ const STEPS=[["bdv","Ultimo aggiornamento bilancio di verifica","data"],["leadPr
 
 const lastDay=(y,m)=>new Date(y,m,0).getDate();
 let clients=Object.keys(APP.data.ana).map(u=>({uid:u,esercizi:{}}));APP.track("anagrafica",clients);
+for(let i=clients.length-1;i>=0;i--)if(clients[i].del)clients.splice(i,1); // clienti eliminati: restano nei dati con del (per gli altri dispositivi), ma spariscono ovunque
 clients.forEach(c=>{if(typeof c.mese==="string"&&c.mese!=="")c.mese=+c.mese;if(c.tipo==="Volontario")c.tipo="Volontaria";}); // mese salvato come testo dal menu: sempre numero
 clients.sort((a,b)=>String(a.nome||"").localeCompare(String(b.nome||""),"it"));clients.forEach((c,i)=>c.id=i+1);
 function ex(c,y){return c.esercizi[y]||(c.esercizi[y]={});}
@@ -672,7 +677,8 @@ function openDrawer(id){
     <label class="chk" style="grid-column:1/-1"><input type="checkbox" id="e_nuovo" data-e="nuovo" ${e.nuovo?"checked":""}> Nuovo cliente</label>
     <label class="f full"><span>Note</span><textarea id="e_note" data-e="note" rows="2">${esc(e.note)}</textarea></label>
     ${past.some(k=>c.esercizi[k].cq)?`<div class="hist">${past.filter(k=>c.esercizi[k].cq).map(k=>`<span class="pill ok">CQ ${k}</span>`).join("")}</div>`:""}
-  </fieldset>`;
+  </fieldset>
+  ${(s=>`<div class="cdel">${s?`<small>Non eliminabile: ${s}</small>`:""}<button type="button" class="btn danger sm" data-cdel="1" ${s?"disabled":""}>Elimina cliente</button></div>`)(delStop(c))}`;
   $("drawerBox").hidden=false;
 }
 $("dBody").addEventListener("change",ev=>{
@@ -687,6 +693,19 @@ $("dBody").addEventListener("change",ev=>{
   const again=$(t.id); if(again)again.focus();
 });
 function closeDrawer(){$("drawerBox").hidden=true;openId=null;lattAsk=null;}
+// ---- eliminazione: solo per clienti senza dati collegati (es. doppioni creati per sbaglio) ----
+function delStop(c){const k="c:"+c.uid,D=APP.data,m=[];
+  if(Object.values(D.ore||{}).some(g=>g&&+g[k]>0))m.push("ore");
+  if(Object.values(D.trips||{}).some(t=>t&&!t.del&&t.c===k))m.push("trasferte");
+  if(Object.values(D.cal||{}).some(e=>e&&!e.del&&e.c===c.uid))m.push("appuntamenti");
+  if(Object.values(D.todo||{}).some(t=>t&&!t.del&&t.c===c.uid))m.push("attività");
+  if(c.lattMod)m.push("modello della lettera");
+  if(c.sigla&&(D.lead||{})[c.sigla]&&!clients.some(x=>x!==c&&x.sigla===c.sigla))m.push("Lead");
+  return m.length?"ha "+m.join(", "):"";}
+$("dBody").addEventListener("click",async ev=>{if(!ev.target.closest("[data-cdel]"))return;const c=clients.find(x=>x.id===openId);if(!c||delStop(c))return;
+  if(!confirm(`Eliminare ${c.sigla?c.sigla+" · ":""}${c.nome||"nuovo cliente"}?\nSparisce da tutto il gestionale e non si può annullare.`))return;
+  c.del=isoT();c.attivo=false;APP.persist();APP.saveLocal();
+  if(APP.hasToken&&APP.hasToken())await APP.sync();location.reload();});
 $("dClose").onclick=closeDrawer;$("scrim").onclick=closeDrawer;
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&openId)closeDrawer();});
 $("add").onclick=()=>{const id=Math.max(...clients.map(c=>c.id))+1;
@@ -3968,7 +3987,7 @@ APP.sec.cruscotto={render:()=>render(),focus:id=>{pend=id||null;}};
 <script>
 (function(){
 // versione caricata: da aggiornare a ogni pubblicazione
-const VERSIONE="11/12/2026 12:31";
+const VERSIONE="17/12/2026 09:30";
 document.getElementById("gVer").textContent="Versione "+VERSIONE;
 const pad=n=>String(n).padStart(2,"0");
 const X=TODAY.getMonth()>=8?TODAY.getFullYear():TODAY.getFullYear()-1;
